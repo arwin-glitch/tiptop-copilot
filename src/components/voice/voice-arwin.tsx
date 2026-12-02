@@ -58,8 +58,8 @@ import { setWakeEnabled, subscribeWake, WakeListener, wakeSnapshot } from '@/lib
  * - Anything else ("what's on today?"): asked in the Ask Arwin chat, and the
  *   answer is read aloud when it lands.
  *
- * It is a conversation: after each answer Arwin listens again, until "bye",
- * End, or a few quiet seconds. What was heard is cleaned up first
+ * It is a conversation: after each answer Arwin listens again, until a cue word ("thank you", "that's all",
+ * "end voice", "bye") or End; quiet never ends it. What was heard is cleaned up first
  * (lib/voice/fix.ts: Kraken's words and the team's names), and unclear
  * speech gets "say that again?" rather than being acted on.
  *
@@ -149,6 +149,8 @@ export function VoiceArwin({
   const wake = React.useRef<WakeListener | null>(null);
   const phaseRef = React.useRef<Phase>('idle');
   const talkingRef = React.useRef(false);
+  // Listens in a row that failed for a passing reason; the chat rides through a few.
+  const listenFails = React.useRef(0);
   const setPhase = React.useCallback((next: Phase) => {
     phaseRef.current = next;
     setPhaseState(next);
@@ -552,6 +554,7 @@ export function VoiceArwin({
         (heard) => {
           if (listener.current !== l) return;
           listener.current = null;
+          listenFails.current = 0;
           setLevel(0);
           setStatus(null);
           if (phaseRef.current !== 'listening') return;
@@ -568,6 +571,20 @@ export function VoiceArwin({
             listenRef.current?.('whisper');
             return;
           }
+          // A hiccup never ends the chat: it ends on a cue word (thank you,
+          // that's all, end voice, bye), End, ✕ or Esc. Give up only after
+          // several failures in a row, so a dead microphone is still reported.
+          if (talkingRef.current && listenFails.current < 4) {
+            listenFails.current += 1;
+            setPhase('idle');
+            window.setTimeout(() => {
+              if (talkingRef.current && phaseRef.current === 'idle') {
+                listenRef.current?.(undefined, { quiet: true });
+              }
+            }, 600);
+            return;
+          }
+          listenFails.current = 0;
           setTalking(false);
           setPhase('idle');
           setError(err instanceof Error ? err.message : 'The microphone could not start.');

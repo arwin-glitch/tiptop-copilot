@@ -588,6 +588,8 @@ export function LiveInbox({
         restore?: LiveThreadRow[];
         /** The toast's words, when not Gmail's usual ones (Report phishing). */
         text?: string;
+        /** Keep the open conversation on screen, as Gmail does when its Inbox label is removed. */
+        stay?: boolean;
       } = {},
     ): Promise<boolean> => {
       if (!canModify) {
@@ -600,8 +602,10 @@ export function LiveInbox({
       const patch = PATCH[action];
       const leaves = !searched && leavesFolder(action, folder);
       if (leaves) {
+        const keep = opts.stay ? (before.find((r) => ids.includes(r.id)) ?? linked) : null;
         setList((cur) => ({ ...cur, rows: cur.rows.filter((r) => !ids.includes(r.id)) }));
-        advanceFrom(ids, opts.advance ?? 'list');
+        if (keep) setLinked({ ...keep, ...patch });
+        else advanceFrom(ids, opts.advance ?? 'list');
         hold(ids, patch, viewKey(view.current));
       } else {
         patchRows(ids, patch);
@@ -2024,7 +2028,7 @@ export function LiveInbox({
                 setWrite={setWrite}
                 composeEnv={composeEnv}
                 onBack={() => setSelectedId(null)}
-                onAct={(action) => act([selected.id], action)}
+                onAct={(action, opts) => act([selected.id], action, opts)}
                 labelChoices={labelChoices}
                 onLabel={canLabel ? (change) => void label([selected.id], change) : null}
                 labelMenuOpen={labelMenu !== null && labelMenu === paneMenu}

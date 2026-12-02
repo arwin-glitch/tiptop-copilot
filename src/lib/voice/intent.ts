@@ -130,15 +130,27 @@ const LEADING_FILLER = new RegExp(
 const TRAILING_FILLER = /(?:[\s,]+(?:for me|please|thanks|thank you|now|real quick|quickly))+$/;
 
 const STOP =
-  /^(?:stop|cancel|never ?mind|forget it|shut up|be quiet|quiet|that's all|thats all|that's it|thats it|nothing|bye|bye bye|goodbye|good bye|end|end chat|end voice chat|end the chat|i'm done|im done|we're done|all done|thanks|thank you|no thanks|no thank you|nope|no)$/;
+  /^(?:stop|cancel|never ?mind|forget it|shut up|be quiet|quiet|that's all|thats all|that's it|thats it|bye|bye bye|goodbye|good bye|end|end voice|end chat|end voice chat|end the chat|stop voice|i'm done|im done|we're done|all done|thanks|thank you|no thanks|no thank you)$/;
 
 /** Clear "we're done" phrases inside a short sentence: "ok thanks, end chat". */
 const END_PHRASE =
-  /\b(?:end (?:the )?(?:voice )?(?:chat|call|conversation)|stop (?:the )?(?:voice )?chat|stop listening|bye(?: bye)?(?: arwin)?|goodbye|good bye|that's all|thats all|that's it for now|we're done|were done|i'm done|im done|all done|thanks arwin|thank you arwin|talk (?:to you )?later|see you)\b/;
+  /\b(?:end (?:the )?(?:voice(?: chat| call)?|chat|call|conversation)|stop (?:the )?voice(?: chat)?|stop (?:the )?chat|stop listening|bye(?: bye)?(?: arwin)?|goodbye|good bye|that's all|thats all|that's it for now|we're done|were done|i'm done|im done|all done|thanks arwin|thank you arwin|talk (?:to you )?later|see you)\b/;
 
 /** A short sentence that ends the voice chat ("ok thanks, end chat", "bye Arwin"). */
 export function endsChat(said: string): boolean {
-  return said.split(' ').length <= 7 && END_PHRASE.test(said);
+  return said.split(' ').length <= 7 && (END_PHRASE.test(said) || justThanks(said));
+}
+
+/** "thank you so much", "ok thanks a lot": thanks and nothing else is a cue to end. */
+function justThanks(said: string): boolean {
+  if (!/\bthank(?:s| you)\b/.test(said)) return false;
+  const rest = said
+    .replace(
+      /\b(?:thank(?:s| you)|ok|okay|so|very|much|a lot|a ton|again|hey|hi|arwin|great|perfect|awesome|cool|nice|that's|thats|really|appreciate it)\b/g,
+      ' ',
+    )
+    .replace(/[^a-z]+/g, '');
+  return rest === '';
 }
 
 const NAVIGATE =
@@ -219,6 +231,8 @@ export function voiceIntent(text: string): VoiceIntent {
   const original = text.trim();
   const said = normalizeUtterance(original);
   if (!said) return { kind: 'empty' };
+  // "no thanks" loses its thanks when fillers are stripped, so read it as said.
+  if (/^no,? thank(?:s| you)\W*$/i.test(original)) return { kind: 'stop' };
   if (STOP.test(said) || endsChat(said)) return { kind: 'stop' };
 
   // Names keep the capitals they were said or typed with ("Acme", not "acme").

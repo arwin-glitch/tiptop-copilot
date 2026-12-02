@@ -71,6 +71,26 @@ describe('voiceIntent', () => {
     expect(voiceIntent('stop')).toEqual({ kind: 'stop' });
     expect(voiceIntent('   ')).toEqual({ kind: 'empty' });
   });
+
+  it('ends only on a cue word', () => {
+    for (const said of [
+      'thank you',
+      'Ok thank you so much',
+      'thanks a lot',
+      "that's all",
+      'End voice',
+      'end voice chat',
+      'ok, end the chat',
+      'bye Arwin',
+    ]) {
+      expect(voiceIntent(said), said).toEqual({ kind: 'stop' });
+    }
+    // Ordinary words and thanks inside a request do not end it.
+    for (const said of ['no', 'nope', 'nothing']) {
+      expect(voiceIntent(said).kind, said).not.toBe('stop');
+    }
+    expect(voiceIntent('thanks, open my inbox').kind).toBe('navigate');
+  });
 });
 
 describe('spokenText', () => {

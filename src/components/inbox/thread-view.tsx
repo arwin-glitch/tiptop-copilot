@@ -776,7 +776,7 @@ export function ThreadView({
   setWrite: (kind: WriteKind | null) => void;
   composeEnv: ComposeEnv;
   onBack: () => void;
-  onAct: (action: SystemAction) => Promise<boolean>;
+  onAct: (action: SystemAction, opts?: { stay?: boolean }) => Promise<boolean>;
   labelChoices: readonly MailLabel[];
   onLabel: ((change: LabelChange) => void) | null;
   labelMenuOpen: boolean;
@@ -1260,7 +1260,7 @@ export function ThreadView({
                 name="Inbox"
                 color={undefined}
                 className="border-0"
-                onRemove={canModify ? () => void onAct('archive') : undefined}
+                onRemove={canModify ? () => void onAct('archive', { stay: true }) : undefined}
               />
             ) : null}
             {inSpam ? (
