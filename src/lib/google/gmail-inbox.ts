@@ -56,23 +56,31 @@ const HEX = /^#[0-9a-fA-F]{6}$/;
 export async function readLabelDirectory(
   store: DataStore,
   integration: Integration,
-): Promise<{ names: Map<string, string>; colors: Map<string, GmailLabelColor> }> {
+): Promise<{
+  names: Map<string, string>;
+  colors: Map<string, GmailLabelColor>;
+  /** Labels Gmail hides in the message list and on conversations (messageListVisibility: hide). */
+  hidden: Set<string>;
+}> {
   const res = await gmailGet<{
     labels?: {
       id: string;
       name: string;
       color?: { backgroundColor?: string; textColor?: string };
+      messageListVisibility?: string;
     }[];
   }>(store, integration, '/labels');
   const labels = res.ok ? (res.value.labels ?? []) : [];
   const colors = new Map<string, GmailLabelColor>();
+  const hidden = new Set<string>();
   for (const l of labels) {
+    if (l.messageListVisibility === 'hide') hidden.add(l.id);
     const bg = l.color?.backgroundColor;
     const fg = l.color?.textColor;
     // Only plain hex reaches a style attribute.
     if (bg && fg && HEX.test(bg) && HEX.test(fg)) colors.set(l.id, { bg, fg });
   }
-  return { names: new Map(labels.map((l) => [l.id, l.name])), colors };
+  return { names: new Map(labels.map((l) => [l.id, l.name])), colors, hidden };
 }
 
 /** Label id -> name, for the triage @-labels. */

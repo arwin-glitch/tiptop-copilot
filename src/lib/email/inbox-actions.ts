@@ -11,6 +11,8 @@ export interface MailLabel {
   name: string;
   /** Gmail's colour for the label, when one was picked in Gmail (both hex). */
   color?: { bg: string; fg: string };
+  /** Gmail hides it on conversations and rows (hidden in the message list): no chip, still in the menu. */
+  hidden?: boolean;
 }
 
 /** Gmail ids a person's own labels `Label_…`; system labels and categories never look like it. */
@@ -34,12 +36,15 @@ export function isNumberedLabel(name: string): boolean {
 export function labelChoices(
   names: ReadonlyMap<string, string>,
   colors?: ReadonlyMap<string, { bg: string; fg: string }>,
+  hidden?: ReadonlySet<string>,
 ): MailLabel[] {
   return [...names]
     .filter(([id, name]) => USER_LABEL_ID.test(id) && name.trim() !== '')
     .map(([id, name]) => {
       const color = colors?.get(id);
-      return color ? { id, name, color } : { id, name };
+      const label: MailLabel = color ? { id, name, color } : { id, name };
+      if (hidden?.has(id)) label.hidden = true;
+      return label;
     })
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }

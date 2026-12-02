@@ -209,7 +209,12 @@ const cache = processWide('inbox-live', () => ({
   meta: new Map<string, InboxThreadMeta>(),
   labels: new Map<
     string,
-    { at: number; names: Map<string, string>; colors: Map<string, GmailLabelColor> }
+    {
+      at: number;
+      names: Map<string, string>;
+      colors: Map<string, GmailLabelColor>;
+      hidden: Set<string>;
+    }
   >(),
   nav: new Map<string, { at: number; nav: Omit<InboxNav, 'scheduled'> }>(),
   /** Per mailbox: address -> who last wrote from it, off threads already read (type-ahead). */
@@ -319,24 +324,39 @@ async function labelNames(
   const read = await readLabelDirectory(store, integration).catch(() => ({
     names: new Map<string, string>(),
     colors: new Map<string, GmailLabelColor>(),
+    hidden: new Set<string>(),
   }));
   if (read.names.size === 0) {
     // A failed read: keep what is known, and try again in a minute, not after the full TTL.
-    const kept = hit ?? { names: read.names, colors: read.colors };
+    const kept = hit ?? { names: read.names, colors: read.colors, hidden: read.hidden };
     cache.labels.set(integration.id, {
       at: now - LABELS_TTL_MS + LABELS_RECHECK_MS,
       names: kept.names,
       colors: kept.colors,
+      hidden: kept.hidden,
     });
     return kept.names;
   }
-  cache.labels.set(integration.id, { at: now, names: read.names, colors: read.colors });
+  cache.labels.set(integration.id, {
+    at: now,
+    names: read.names,
+    colors: read.colors,
+    hidden: read.hidden,
+  });
   return read.names;
 }
 
 /** The person's own labels with their Gmail colours, from what `labelNames` last read. */
 function choicesOf(integration: Integration, names: Map<string, string>): MailLabel[] {
-  return labelChoices(names, cache.labels.get(integration.id)?.colors);
+  const known = cache.labels.get(integration.id);
+  return labelChoices(names, known?.colors, known?.hidden);
+}
+
+/** The label names a row or conversation shows as chips: Gmail's hidden labels left out. */
+function chipNames(integration: Integration, names: Map<string, string>): Map<string, string> {
+  const hidden = cache.labels.get(integration.id)?.hidden;
+  if (!hidden?.size) return names;
+  return new Map([...names].filter(([id]) => !hidden.has(id)));
 }
 
 /**
@@ -734,7 +754,9 @@ async function gmailList(
   const rows = page.value.threads
     .map((t) => {
       const meta = cache.meta.get(key(t));
-      return meta ? toRow(meta, decodeEntities(t.snippet), names, view.folder) : null;
+      return meta
+        ? toRow(meta, decodeEntities(t.snippet), chipNames(integration, names), view.folder)
+        : null;
     })
     .filter((r): r is LiveThreadRow => Boolean(r));
   return {
@@ -784,7 +806,9 @@ async function snoozedList(
   const rows = snoozes
     .map((s): LiveThreadRow | null => {
       const meta = cache.meta.get(key(s.thread_id));
-      return meta ? { ...toRow(meta, '', names), snoozedUntil: s.wake_at } : null;
+      return meta
+        ? { ...toRow(meta, '', chipNames(integration, names)), snoozedUntil: s.wake_at }
+        : null;
     })
     .filter((r): r is LiveThreadRow => Boolean(r));
   return {
@@ -887,7 +911,9 @@ export async function readLiveThread(
   const thread = await readThreadFull(store, integration, id);
   if (!thread.ok) return thread;
   const names = await labelNames(store, integration, Date.now(), { seen: thread.value.labelIds });
-  return ok(toLiveThread(thread.value, names, integration.account_email ?? ''));
+  return ok(
+    toLiveThread(thread.value, chipNames(integration, names), integration.account_email ?? ''),
+  );
 }
 
 export function toLiveThread(
@@ -1010,7 +1036,9 @@ export async function openLiveThread(
     const names = await labelNames(store, integration, (options.now ?? new Date()).getTime(), {
       seen: full.value.labelIds,
     });
-    return ok(toLiveThread(full.value, names, integration.account_email ?? ''));
+    return ok(
+      toLiveThread(full.value, chipNames(integration, names), integration.account_email ?? ''),
+    );
   } catch {
     // No id in the line: it could say whose mail was opened.
     log.warn('Opening an email from a link failed unexpectedly');
@@ -1237,7 +1265,7 @@ export async function suggestConversations(
   const rows = page.value.threads
     .map((t) => {
       const meta = cache.meta.get(key(t));
-      return meta ? toRow(meta, decodeEntities(t.snippet), names) : null;
+      return meta ? toRow(meta, decodeEntities(t.snippet), chipNames(integration, names)) : null;
     })
     .filter((r): r is LiveThreadRow => Boolean(r));
   if (cache.suggest.size > 200) cache.suggest.clear();

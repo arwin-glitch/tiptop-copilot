@@ -53,3 +53,16 @@ describe('inbox types', () => {
     expect(folderQuery('inbox', 'all')).toEqual({ labelIds: ['INBOX'] });
   });
 });
+
+describe('hidden labels', () => {
+  it('marks the labels Gmail hides so they never show as chips', async () => {
+    const { labelChoices } = await import('@/lib/email/inbox-actions');
+    const names = new Map([
+      ['Label_1', 'Q2'],
+      ['Label_2', '2: FYI'],
+    ]);
+    const choices = labelChoices(names, undefined, new Set(['Label_1']));
+    expect(choices.find((l) => l.name === 'Q2')?.hidden).toBe(true);
+    expect(choices.find((l) => l.name === '2: FYI')?.hidden).toBeUndefined();
+  });
+});

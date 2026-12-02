@@ -53,6 +53,24 @@ async function getJson<T>(url: string, token: string): Promise<T | null> {
   }
 }
 
+/**
+ * Google's contact searches answer from a cache it fills on an empty query
+ * ("send a warmup request"): without it, the first searches come back empty.
+ * Warmed once an hour per mailbox.
+ */
+const warmed = new Map<string, number>();
+async function warmUp(integrationId: string, token: string): Promise<void> {
+  const at = warmed.get(integrationId) ?? 0;
+  if (Date.now() - at < 60 * 60_000) return;
+  warmed.set(integrationId, Date.now());
+  await Promise.all([
+    getJson(`${PEOPLE}/people:searchContacts?query=&readMask=emailAddresses,photos`, token),
+    getJson(`${PEOPLE}/otherContacts:search?query=&readMask=emailAddresses,photos`, token),
+  ]);
+  // Google asks for a moment between the warm-up and the real search.
+  await new Promise((r) => setTimeout(r, 1500));
+}
+
 /** A sender's Google profile photo address, else null. */
 export async function googlePhotoUrl(
   store: DataStore,
@@ -64,6 +82,7 @@ export async function googlePhotoUrl(
   if (!token.ok) return null;
   const who = address.toLowerCase();
   const query = encodeURIComponent(who);
+  await warmUp(integration.id, token.value);
 
   // The mailbox's own picture (Gmail's round photo beside "me").
   if (integration.account_email?.toLowerCase() === who) {

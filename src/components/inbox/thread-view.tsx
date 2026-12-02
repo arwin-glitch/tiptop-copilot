@@ -799,7 +799,8 @@ export function ThreadView({
   const labelColors = React.useMemo(() => colorsByName(labelChoices), [labelChoices]);
   // Every label on the conversation, as Gmail's header shows them (the row keeps a few).
   const headerLabels = React.useMemo(() => {
-    const byId = new Map(labelChoices.map((l) => [l.id, l.name]));
+    // Gmail's hidden labels (Q1, Q2, Q3) never show as chips.
+    const byId = new Map(labelChoices.filter((l) => !l.hidden).map((l) => [l.id, l.name]));
     const all = row.labelIds.flatMap((id) => {
       const name = byId.get(id);
       return name ? [{ id: id as string | null, name }] : [];
