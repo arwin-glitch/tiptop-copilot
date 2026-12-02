@@ -8,6 +8,7 @@ import {
   parseDensity,
   parseFolder,
   parseGmailQuery,
+  PRIMARY_QUERY,
   senderLine,
   smartDate,
 } from '@/lib/email/inbox-folders';
@@ -25,7 +26,7 @@ describe('folders', () => {
   });
 
   it("asks Gmail for each folder the way Gmail's own folders read", () => {
-    expect(folderQuery('inbox', 'primary')).toEqual({ labelIds: ['INBOX'], q: 'category:primary' });
+    expect(folderQuery('inbox', 'primary')).toEqual({ labelIds: ['INBOX'], q: PRIMARY_QUERY });
     expect(folderQuery('inbox', 'promotions')).toEqual({
       labelIds: ['INBOX', 'CATEGORY_PROMOTIONS'],
     });

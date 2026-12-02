@@ -30,6 +30,10 @@ export type FolderId = SystemFolder | `label:${string}`;
 export const CATEGORIES = ['primary', 'promotions', 'social', 'updates', 'forums'] as const;
 export type Category = (typeof CATEGORIES)[number];
 
+/** Gmail's Primary: every inbox thread not sorted into another tab. */
+export const PRIMARY_QUERY =
+  '-category:promotions -category:social -category:updates -category:forums';
+
 export const CATEGORY_LABEL: Record<Exclude<Category, 'primary'>, string> = {
   promotions: 'CATEGORY_PROMOTIONS',
   social: 'CATEGORY_SOCIAL',
@@ -76,7 +80,7 @@ export interface GmailListQuery {
 
 /**
  * What Gmail's thread list is asked for a folder. Inbox reads one category
- * tab; Primary is Gmail's `category:primary`, the others are their category
+ * tab; Primary is what Gmail shows as Primary: the inbox minus the four other tabs (a `category:primary` search can return nothing), the others are their category
  * label next to INBOX. Spam and Trash need `includeSpamTrash`. Null for the
  * lists Kraken keeps itself (Snoozed, Scheduled) and Drafts (Gmail's drafts
  * list, so a draft opens into the compose window).
@@ -90,7 +94,7 @@ export function folderQuery(
   switch (folder) {
     case 'inbox':
       return category === 'primary'
-        ? { labelIds: ['INBOX'], q: 'category:primary' }
+        ? { labelIds: ['INBOX'], q: PRIMARY_QUERY }
         : { labelIds: ['INBOX', CATEGORY_LABEL[category]] };
     case 'starred':
       return { labelIds: ['STARRED'] };

@@ -19,7 +19,7 @@ const MAX_PAGES = 3;
 
 /**
  * Thread ids in the inbox now, newest first (up to 300). `query` narrows it,
- * e.g. "category:primary" for the Primary tab only.
+ * e.g. `PRIMARY_QUERY` for the Primary tab only.
  */
 export async function listInboxThreadIds(
   store: DataStore,

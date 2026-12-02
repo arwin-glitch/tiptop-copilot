@@ -13,6 +13,7 @@ import { env } from '@/lib/config/env';
 import { fundTwoLpHref } from '@/lib/records-tabs';
 import type { Integration } from '@/lib/types/domain';
 import { processWide } from '@/lib/util/process-state';
+import { PRIMARY_QUERY } from '@/lib/email/inbox-folders';
 import { getPrimaryIntegration } from './inbox';
 import {
   EMAIL_GROUPS,
@@ -424,8 +425,12 @@ async function readLiveInbox(
   let cached = inboxCache.ids.get(integration.id);
   if (!cached || now - cached.at > INBOX_TTL_MS) {
     const [primary, other] = await Promise.all([
-      listInboxThreadIds(store, integration, 'category:primary'),
-      listInboxThreadIds(store, integration, '-category:primary'),
+      listInboxThreadIds(store, integration, PRIMARY_QUERY),
+      listInboxThreadIds(
+        store,
+        integration,
+        '(category:promotions OR category:social OR category:updates OR category:forums)',
+      ),
     ]);
     if (!primary.ok) return null;
     cached = { at: now, ids: primary.value, otherIds: other.ok ? other.value : [] };
