@@ -130,27 +130,30 @@ const LEADING_FILLER = new RegExp(
 const TRAILING_FILLER = /(?:[\s,]+(?:for me|please|thanks|thank you|now|real quick|quickly))+$/;
 
 const STOP =
-  /^(?:stop|cancel|never ?mind|forget it|shut up|be quiet|quiet|that's all|thats all|that's it|thats it|bye|bye bye|goodbye|good bye|end|end voice|end chat|end voice chat|end the chat|stop voice|i'm done|im done|we're done|all done|thanks|thank you|no thanks|no thank you)$/;
+  /^(?:stop|cancel|never ?mind|forget it|shut up|be quiet|quiet|bye|bye bye|goodbye|good bye|end|end voice|end chat|end voice chat|end the chat|stop voice|i'm done|im done|we're done|all done)$/;
 
 /** Clear "we're done" phrases inside a short sentence: "ok thanks, end chat". */
 const END_PHRASE =
-  /\b(?:end (?:the )?(?:voice(?: chat| call)?|chat|call|conversation)|stop (?:the )?voice(?: chat)?|stop (?:the )?chat|stop listening|bye(?: bye)?(?: arwin)?|goodbye|good bye|that's all|thats all|that's it for now|we're done|were done|i'm done|im done|all done|thanks arwin|thank you arwin|talk (?:to you )?later|see you)\b/;
+  /\b(?:end (?:the )?(?:voice(?: chat| call)?|chat|call|conversation)|stop (?:the )?voice(?: chat)?|stop (?:the )?chat|stop listening|bye(?: bye)?(?: arwin)?|goodbye|good bye|we're done|were done|i'm done|im done|all done|talk (?:to you )?later|see you)\b/;
 
-/** A short sentence that ends the voice chat ("ok thanks, end chat", "bye Arwin"). */
+/** A short sentence that ends the whole voice chat ("end voice", "bye Arwin"). */
 export function endsChat(said: string): boolean {
-  return said.split(' ').length <= 7 && (END_PHRASE.test(said) || justThanks(said));
+  return said.split(' ').length <= 7 && END_PHRASE.test(said);
 }
 
-/** "thank you so much", "ok thanks a lot": thanks and nothing else is a cue to end. */
-function justThanks(said: string): boolean {
-  if (!/\bthank(?:s| you)\b/.test(said)) return false;
-  const rest = said
-    .replace(
-      /\b(?:thank(?:s| you)|ok|okay|so|very|much|a lot|a ton|again|hey|hi|arwin|great|perfect|awesome|cool|nice|that's|thats|really|appreciate it)\b/g,
-      ' ',
-    )
-    .replace(/[^a-z]+/g, '');
-  return rest === '';
+/**
+ * The cue that says "I'm finished, answer me": "thank you", "thanks", "that's
+ * all", "go ahead" at the end of what was said. Until one is heard Arwin keeps
+ * listening through pauses, so a half-formed thought is never answered.
+ */
+const SUBMIT_CUE =
+  /(?:^|[\s,.!?;:-])(?:thank you(?: so much| very much)?|thanks(?: a lot| so much)?|that's all|thats all|that's it|thats it|go ahead)(?:\s+arwin)?[\s.!?]*$/i;
+
+export function splitSubmitCue(text: string): { cue: boolean; body: string } {
+  const t = text.replace(/[’]/g, "'").trim();
+  const m = SUBMIT_CUE.exec(t);
+  if (!m) return { cue: false, body: t };
+  return { cue: true, body: t.slice(0, m.index).replace(/[\s,.!?;:-]+$/, '') };
 }
 
 const NAVIGATE =
@@ -228,11 +231,10 @@ function where(match: AppGuideMatch): string {
 }
 
 export function voiceIntent(text: string): VoiceIntent {
-  const original = text.trim();
+  // A closing "thank you" is the cue to answer, not part of the question.
+  const original = splitSubmitCue(text).body;
   const said = normalizeUtterance(original);
   if (!said) return { kind: 'empty' };
-  // "no thanks" loses its thanks when fillers are stripped, so read it as said.
-  if (/^no,? thank(?:s| you)\W*$/i.test(original)) return { kind: 'stop' };
   if (STOP.test(said) || endsChat(said)) return { kind: 'stop' };
 
   // Names keep the capitals they were said or typed with ("Acme", not "acme").

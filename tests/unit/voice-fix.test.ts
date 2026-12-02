@@ -97,9 +97,16 @@ describe('matchWake', () => {
 });
 
 describe('voiceIntent ends the chat', () => {
-  it.each(['bye', 'Thank you.', "that's all", 'End voice chat', 'no thanks'])('%s', (said) => {
+  it.each(['bye', 'End voice', 'End voice chat', 'stop voice'])('%s', (said) => {
     expect(voiceIntent(said)).toEqual({ kind: 'stop' });
   });
+
+  it.each(['Thank you.', "that's all", 'no thanks', 'thanks'])(
+    '%s is only the cue to answer, never the end',
+    (said) => {
+      expect(voiceIntent(said).kind).not.toBe('stop');
+    },
+  );
 });
 
 describe('ackFor', () => {
@@ -117,7 +124,7 @@ describe('ackFor', () => {
 });
 
 describe('ending the voice chat', () => {
-  it.each(['Ok thanks, end chat.', 'bye Arwin', "that's all for now", 'end the call'])(
+  it.each(['Ok, end chat.', 'bye Arwin', 'talk to you later', 'end the call'])(
     '%s ends it',
     (said) => {
       expect(voiceIntent(said)).toEqual({ kind: 'stop' });

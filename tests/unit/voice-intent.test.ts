@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeUtterance, spokenText, voiceIntent } from '@/lib/voice/intent';
+import { normalizeUtterance, splitSubmitCue, spokenText, voiceIntent } from '@/lib/voice/intent';
 
 function nav(text: string) {
   const intent = voiceIntent(text);
@@ -72,24 +72,40 @@ describe('voiceIntent', () => {
     expect(voiceIntent('   ')).toEqual({ kind: 'empty' });
   });
 
-  it('ends only on a cue word', () => {
+  it('ends the whole chat only on "end voice" and its kin', () => {
     for (const said of [
-      'thank you',
-      'Ok thank you so much',
-      'thanks a lot',
-      "that's all",
       'End voice',
       'end voice chat',
       'ok, end the chat',
       'bye Arwin',
+      'goodbye',
     ]) {
       expect(voiceIntent(said), said).toEqual({ kind: 'stop' });
     }
-    // Ordinary words and thanks inside a request do not end it.
-    for (const said of ['no', 'nope', 'nothing']) {
+    // Ordinary words, and thanks, do not end it.
+    for (const said of ['no', 'nope', 'nothing', 'thank you', 'thanks a lot']) {
       expect(voiceIntent(said).kind, said).not.toBe('stop');
     }
-    expect(voiceIntent('thanks, open my inbox').kind).toBe('navigate');
+  });
+
+  it('answers only after a cue word, and the cue is not part of the question', () => {
+    expect(splitSubmitCue("what's on my calendar tomorrow, thank you")).toEqual({
+      cue: true,
+      body: "what's on my calendar tomorrow",
+    });
+    expect(splitSubmitCue('open Follow-ups. That’s all.')).toEqual({
+      cue: true,
+      body: 'open Follow-ups',
+    });
+    expect(splitSubmitCue('and then, um, what about')).toEqual({
+      cue: false,
+      body: 'and then, um, what about',
+    });
+    expect(splitSubmitCue('thank you')).toEqual({ cue: true, body: '' });
+    // Thanks inside a sentence is not the cue.
+    expect(splitSubmitCue('thank you for the intro, can you draft a reply').cue).toBe(false);
+    expect(voiceIntent('thank you')).toEqual({ kind: 'empty' });
+    expect(voiceIntent('open my inbox, thank you').kind).toBe('navigate');
   });
 });
 

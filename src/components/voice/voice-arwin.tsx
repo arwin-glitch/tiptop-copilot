@@ -24,7 +24,7 @@ import { openAskWidget, watchAskReply } from '@/components/ask/ask-events';
 import { openSearch } from '@/components/shell/search-events';
 import type { ChatMessage } from '@/lib/types/domain';
 import { cn } from '@/lib/util/cn';
-import { ackFor, spokenText, voiceIntent } from '@/lib/voice/intent';
+import { ackFor, spokenText, voiceIntent, splitSubmitCue } from '@/lib/voice/intent';
 import {
   BrowserSpeechUnavailable,
   canListen,
@@ -58,8 +58,8 @@ import { setWakeEnabled, subscribeWake, WakeListener, wakeSnapshot } from '@/lib
  * - Anything else ("what's on today?"): asked in the Ask Arwin chat, and the
  *   answer is read aloud when it lands.
  *
- * It is a conversation: after each answer Arwin listens again, until a cue word ("thank you", "that's all",
- * "end voice", "bye") or End; quiet never ends it. What was heard is cleaned up first
+ * It is a conversation: after each answer Arwin listens again, until "end voice", "bye" or End. It waits through pauses and
+ * answers only after a cue word ("thank you", "that's all"). What was heard is cleaned up first
  * (lib/voice/fix.ts: Kraken's words and the team's names), and unclear
  * speech gets "say that again?" rather than being acted on.
  *
@@ -128,6 +128,9 @@ export function VoiceArwin({
   const [phase, setPhaseState] = React.useState<Phase>('idle');
   const [show, setShow] = React.useState(false);
   const [partial, setPartial] = React.useState('');
+  // What was said so far, held until a cue word ("thank you") says it is finished.
+  const [held, setHeld] = React.useState('');
+  const heldRef = React.useRef<{ text: string; conf: number[] }>({ text: '', conf: [] });
   const [status, setStatus] = React.useState<string | null>(null);
   const [level, setLevel] = React.useState(0);
   const [turn, setTurn] = React.useState<Turn | null>(null);
@@ -197,6 +200,8 @@ export function VoiceArwin({
 
   const endChat = React.useCallback(
     (hide: boolean) => {
+      heldRef.current = { text: '', conf: [] };
+      setHeld('');
       setTalking(false);
       listener.current?.cancel();
       listener.current = null;
@@ -425,8 +430,45 @@ export function VoiceArwin({
   );
 
   const act = React.useCallback(
-    async ({ text: raw, confidence }: Heard, typedIn = false) => {
+    async ({ text: heardRaw, confidence: heardConfidence }: Heard, typedIn = false) => {
       setError(null);
+      let raw = heardRaw;
+      let confidence = heardConfidence;
+      // Pauses never send anything: what is said is held, and Arwin answers
+      // only after a cue word ("thank you", "that's all"). "End voice" ends
+      // the whole chat. A yes/no to a question Arwin just asked is answered
+      // at once.
+      if (!typedIn && talkingRef.current && !pending.current) {
+        const segment = fixHeard(heardRaw).text;
+        const hasWords = segment.replace(/[^\p{L}]/gu, '').length > 0;
+        if (hasWords && voiceIntent(segment).kind === 'stop') {
+          heldRef.current = { text: '', conf: [] };
+          setHeld('');
+        } else if (hasWords) {
+          const text = [heldRef.current.text, segment].filter(Boolean).join(' ');
+          const conf =
+            heardConfidence === null
+              ? heldRef.current.conf
+              : [...heldRef.current.conf, heardConfidence];
+          const cue = splitSubmitCue(text);
+          if (!cue.cue) {
+            heldRef.current = { text, conf };
+            setHeld(text);
+            setPhase('idle');
+            listenRef.current?.(undefined, { quiet: true });
+            return;
+          }
+          heldRef.current = { text: '', conf: [] };
+          setHeld('');
+          if (!cue.body) {
+            setPhase('idle');
+            listenRef.current?.(undefined, { quiet: true });
+            return;
+          }
+          raw = cue.body;
+          confidence = conf.length ? Math.min(...conf) : null;
+        }
+      }
       const fixed = typedIn ? { text: raw.trim(), changed: false } : fixHeard(raw);
       const unclear =
         !typedIn &&
@@ -546,7 +588,12 @@ export function VoiceArwin({
       setPhase('listening');
       if (!options.quiet) chime();
       const l = startListening(
-        { onPartial: setPartial, onLevel: setLevel, onStatus: setStatus },
+        {
+          onPartial: setPartial,
+          onLevel: setLevel,
+          onStatus: setStatus,
+          patient: !pending.current,
+        },
         using,
       );
       listener.current = l;
@@ -851,12 +898,12 @@ export function VoiceArwin({
               <div className="flex items-center gap-3">
                 <LevelBars level={level} />
                 <p className="min-w-0 flex-1 text-[var(--fg-muted)] italic" data-voice-partial="">
-                  {partial ||
+                  {[held, partial].filter(Boolean).join(' ') ||
                     (status
                       ? ''
                       : turn
-                        ? 'Go ahead. Say “ok thanks, end chat” when you’re done.'
-                        : 'Say something like “open my inbox” or “what’s on today?”')}
+                        ? 'Go ahead. Say “thank you” when you’re done, or “end voice” to stop.'
+                        : 'Say something like “open my inbox” or “what’s on today?”, then “thank you”.')}
                 </p>
               </div>
             ) : null}

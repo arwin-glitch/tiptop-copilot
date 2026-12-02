@@ -22,6 +22,8 @@ import { matchWake } from './intent';
 export type ListenerKind = 'browser' | 'whisper';
 
 export interface ListenerHandlers {
+  /** Wait through long pauses: the person is still forming the thought. */
+  patient?: boolean;
   /** Words so far (browser engine only). */
   onPartial(text: string): void;
   /** The microphone level, 0..1. */
@@ -59,6 +61,10 @@ const PAUSE_MS = 1_300;
 const NOTHING_SAID_MS = 8_000;
 /** One command is never longer than this. */
 const MAX_MS = 30_000;
+/** The same three limits when waiting through pauses for a cue word. */
+const PATIENT_PAUSE_MS = 5_000;
+const PATIENT_NOTHING_MS = 20_000;
+const PATIENT_MAX_MS = 120_000;
 
 interface BrowserRecognition {
   lang: string;
@@ -286,15 +292,19 @@ function browserListener(handlers: ListenerHandlers): Listener {
     handlers.onLevel(0);
     fn();
   };
-  const maxTimer = setTimeout(() => rec?.stop(), MAX_MS);
-  let silentTimer = setTimeout(() => rec?.stop(), NOTHING_SAID_MS);
+  const pauseMs = handlers.patient ? PATIENT_PAUSE_MS : PAUSE_MS;
+  const maxTimer = setTimeout(() => rec?.stop(), handlers.patient ? PATIENT_MAX_MS : MAX_MS);
+  let silentTimer = setTimeout(
+    () => rec?.stop(),
+    handlers.patient ? PATIENT_NOTHING_MS : NOTHING_SAID_MS,
+  );
 
   if (!rec) {
     queueMicrotask(() => done(() => reject(new BrowserSpeechUnavailable('No browser speech.'))));
     return { kind: 'browser', result, stop() {}, cancel() {} };
   }
   rec.lang = 'en-US';
-  rec.continuous = false;
+  rec.continuous = Boolean(handlers.patient);
   rec.interimResults = true;
   rec.maxAlternatives = 1;
   rec.onaudiostart = () => handlers.onLevel(0.5);
@@ -313,7 +323,7 @@ function browserListener(handlers: ListenerHandlers): Listener {
     handlers.onPartial((finalText + interim).trim());
     handlers.onLevel(0.4 + Math.random() * 0.5);
     clearTimeout(silentTimer);
-    silentTimer = setTimeout(() => rec?.stop(), PAUSE_MS + 1_200);
+    silentTimer = setTimeout(() => rec?.stop(), pauseMs + 1_200);
   };
   rec.onerror = (e) => {
     if (cancelled) return done(() => resolve(NOTHING));
@@ -441,9 +451,13 @@ function whisperListener(handlers: ListenerHandlers): Listener {
       const tick = setInterval(() => {
         const now = Date.now();
         if (cancelled) return finish();
-        if (heardAt && now - lastLoud > PAUSE_MS) return finish();
-        if (!heardAt && now - started > NOTHING_SAID_MS) return finish();
-        if (now - started > MAX_MS) return finish();
+        if (heardAt && now - lastLoud > (handlers.patient ? PATIENT_PAUSE_MS : PAUSE_MS)) {
+          return finish();
+        }
+        if (!heardAt && now - started > (handlers.patient ? PATIENT_NOTHING_MS : NOTHING_SAID_MS)) {
+          return finish();
+        }
+        if (now - started > (handlers.patient ? PATIENT_MAX_MS : MAX_MS)) return finish();
       }, 100);
     });
 
