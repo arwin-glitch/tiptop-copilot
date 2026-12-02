@@ -1,3 +1,4 @@
+import { canReadPhotos } from '@/lib/google/people-photo';
 import 'server-only';
 import { cidsIn, hasRichHtml, sanitizeEmailHtml } from '@/lib/email/email-html';
 import { env, isDemoMode, type AppEnv } from '@/lib/config/env';
@@ -160,6 +161,8 @@ export interface LiveThreadList {
   snoozeReady?: boolean;
   /** False when Schedule send's table is not there yet (its migration not run). */
   scheduleReady?: boolean;
+  /** Google profile photos are turned on (false = offer "Turn on profile photos"). */
+  photosReady?: boolean;
   /** The person's own Gmail labels, for the Label menu. */
   labelChoices: MailLabel[];
   mailbox: string | null;
@@ -568,6 +571,7 @@ export async function listLiveThreads(
     canSnooze: canSend(integration),
     snoozeReady: woke.state !== 'needs_migration',
     scheduleReady,
+    photosReady: canReadPhotos(integration),
     mailbox: integration.account_email ?? null,
     folder: view.folder,
     category: view.category,

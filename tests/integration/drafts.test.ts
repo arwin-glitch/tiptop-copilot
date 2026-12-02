@@ -249,10 +249,22 @@ describe('nothing sends on its own', () => {
       expect(scope).not.toMatch(WRITE_SCOPE);
       expect(scope).toMatch(/^openid$|\.readonly$|\/userinfo\.email$/);
     }
+    // Profile photos, asked for only by "Turn on profile photos": contact
+    // photos read-only, never a scope that can write a contact.
+    expect([...scopes.PHOTO_SCOPES]).toEqual([
+      'https://www.googleapis.com/auth/contacts.readonly',
+      'https://www.googleapis.com/auth/contacts.other.readonly',
+      'https://www.googleapis.com/auth/userinfo.profile',
+    ]);
+    for (const scope of scopes.PHOTO_SCOPES) {
+      expect(scope).not.toMatch(WRITE_SCOPE);
+      expect(scope).toMatch(/\.readonly$|\/userinfo\.profile$/);
+    }
     expect(Object.keys(scopes).sort()).toEqual([
       'CALENDAR_EDIT_SCOPES',
       'FILTER_SCOPES',
       'MEMBER_READ_SCOPES',
+      'PHOTO_SCOPES',
       'SEND_SCOPES',
     ]);
   });

@@ -132,7 +132,7 @@ describe("a member's own Google for Spaces", () => {
     expect(oauth).toMatch(/scope: MEMBER_READ_SCOPES\.join\(' '\)/);
     expect(oauth).toMatch(/include_granted_scopes: 'false'/);
     const start = find('app/api/integrations/google/start/route.ts');
-    expect(start).toMatch(/member \? \{ member: true \} : \{ send, calendar, filters \}/);
+    expect(start).toMatch(/member \? \{ member: true \} : \{ send, calendar, filters, photos \}/);
     const callback = find('app/api/integrations/google/callback/route.ts');
     // The member branch returns before the primary is touched.
     const member = callback.indexOf('if (parsed.member === true)');

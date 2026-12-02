@@ -1893,6 +1893,11 @@ export function LiveInbox({
               }
               onShortcuts={() => setHelp(true)}
               onFilters={() => setFiltersOpen(true)}
+              onPhotos={
+                list.photosReady === false
+                  ? () => window.location.assign('/api/integrations/google/start?photos=1')
+                  : null
+              }
               onSettings={{
                 signature: () => setSignatureOpen(true),
                 vacation: () => setVacationOpen(true),

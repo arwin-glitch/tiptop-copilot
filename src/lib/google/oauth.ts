@@ -9,6 +9,7 @@ import { newId } from '@/lib/util/hash';
 import {
   CALENDAR_EDIT_SCOPES,
   FILTER_SCOPES,
+  PHOTO_SCOPES,
   MEMBER_READ_SCOPES,
   SEND_SCOPES,
 } from './send-scopes';
@@ -60,7 +61,13 @@ export function googleConfigured(): boolean {
 
 export function buildAuthorizationUrl(
   state: string,
-  options: { send?: boolean; calendar?: boolean; filters?: boolean; member?: boolean } = {},
+  options: {
+    send?: boolean;
+    calendar?: boolean;
+    filters?: boolean;
+    photos?: boolean;
+    member?: boolean;
+  } = {},
 ): Result<string> {
   const e = env();
   if (!googleConfigured()) {
@@ -89,6 +96,7 @@ export function buildAuthorizationUrl(
       ...(options.send ? SEND_SCOPES : []),
       ...(options.calendar ? CALENDAR_EDIT_SCOPES : []),
       ...(options.filters ? FILTER_SCOPES : []),
+      ...(options.photos ? PHOTO_SCOPES : []),
     ].join(' '),
     access_type: 'offline',
     // Forces a refresh token even when the user has consented before.

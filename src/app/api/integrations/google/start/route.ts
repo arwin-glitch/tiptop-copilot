@@ -39,6 +39,9 @@ const SPACE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
  * connection beside the main mailbox and never in its place (D-081). Back to
  * the Space it was started from (`&space=<id>`), else to Settings.
  *
+ * `?photos=1` is the Inbox's "Turn on profile photos" step: the same flow,
+ * also asking for the read-only contact-photo scopes, and back to the Inbox.
+ *
  * Never from inside the iPhone app, where Google's consent screen cannot
  * finish (lib/ios/computer-only.ts).
  */
@@ -75,6 +78,7 @@ export async function GET(request: NextRequest) {
   const send = request.nextUrl.searchParams.get('send') === '1';
   const calendar = request.nextUrl.searchParams.get('calendar') === '1';
   const filters = request.nextUrl.searchParams.get('filters') === '1';
+  const photos = request.nextUrl.searchParams.get('photos') === '1';
   const fromSettings = request.nextUrl.searchParams.get('from') === 'settings';
   const member = request.nextUrl.searchParams.get('member') === '1';
   const space = request.nextUrl.searchParams.get('space') ?? '';
@@ -93,12 +97,16 @@ export async function GET(request: NextRequest) {
       : {
           ...(calendar && !fromSettings ? { returnTo: '/calendar' } : {}),
           ...(filters && !calendar && !fromSettings ? { returnTo: '/inbox' } : {}),
+          ...(photos && !calendar && !filters && !fromSettings ? { returnTo: '/inbox' } : {}),
         }),
   });
   const state = signedValue(statePayload);
 
   // A member connection asks for the read-only scopes alone, never with the others.
-  const url = buildAuthorizationUrl(state, member ? { member: true } : { send, calendar, filters });
+  const url = buildAuthorizationUrl(
+    state,
+    member ? { member: true } : { send, calendar, filters, photos },
+  );
   if (!url.ok) {
     return NextResponse.json({ ok: false, error: url.error }, { status: 503 });
   }

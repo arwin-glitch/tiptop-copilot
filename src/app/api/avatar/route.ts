@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
 import { authOrError } from '@/lib/auth/session';
+import { getStore } from '@/lib/runtime';
+import { getPrimaryIntegration } from '@/lib/services/inbox';
+import { canReadPhotos, googlePhotoUrl } from '@/lib/google/people-photo';
+import type { Integration } from '@/lib/types/domain';
 import { avatarAddress, gravatarUrl, logoDomain, logoUrl } from '@/lib/email/avatar-source';
 import { rateLimit } from '@/lib/security/limits';
 import { processWide } from '@/lib/util/process-state';
@@ -32,7 +36,16 @@ async function fetchImage(url: string): Promise<{ bytes: Uint8Array; type: strin
   }
 }
 
-async function pictureFor(address: string): Promise<Picture['image']> {
+async function pictureFor(
+  address: string,
+  integration: Integration | null,
+): Promise<Picture['image']> {
+  // The photo Gmail shows (the sender's Google profile), when photos are turned on.
+  if (integration) {
+    const url = await googlePhotoUrl(getStore(), integration, address).catch(() => null);
+    const google = url ? await fetchImage(url) : null;
+    if (google) return google;
+  }
   const hash = createHash('sha256').update(address).digest('hex');
   const photo = await fetchImage(gravatarUrl(hash));
   if (photo) return photo;
@@ -51,15 +64,23 @@ export async function GET(request: NextRequest) {
   const address = avatarAddress(request.nextUrl.searchParams.get('e'));
   if (!address) return new NextResponse(null, { status: 400 });
   const now = Date.now();
-  let hit = kept.get(address);
-  if (!hit || now - hit.at > DAY_MS) {
+  const integration = await getPrimaryIntegration(getStore(), auth.value.organizationId).catch(
+    () => null,
+  );
+  // Turning photos on makes every picture worth looking up again.
+  const key = `${address}|${canReadPhotos(integration) ? 'g' : 'x'}`;
+  let hit = kept.get(key);
+  // A miss is looked up again after ten minutes, a picture after a day.
+  if (!hit || now - hit.at > (hit.image ? DAY_MS : 10 * 60_000)) {
     const limited = rateLimit(`avatar:${auth.value.userId}`, 300, 60_000);
     if (!limited.ok) return new NextResponse(null, { status: 429 });
-    hit = { at: now, image: await pictureFor(address) };
-    kept.set(address, hit);
+    hit = { at: now, image: await pictureFor(address, integration) };
+    kept.set(key, hit);
     if (kept.size > MAX_KEPT) kept.delete(kept.keys().next().value as string);
   }
-  const headers = { 'Cache-Control': 'private, max-age=86400' };
+  const headers = {
+    'Cache-Control': hit.image ? 'private, max-age=86400' : 'private, max-age=300',
+  };
   if (!hit.image) return new NextResponse(null, { status: 404, headers });
   return new NextResponse(Buffer.from(hit.image.bytes), {
     headers: { ...headers, 'Content-Type': hit.image.type, 'X-Content-Type-Options': 'nosniff' },

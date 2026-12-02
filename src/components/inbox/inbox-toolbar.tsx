@@ -23,6 +23,7 @@ import {
   Trash2,
   TreePalm,
   Undo2,
+  Users,
 } from 'lucide-react';
 import { LabelMenu } from '@/components/inbox/label-menu';
 import { MenuButton, MoveMenu, type MenuItem } from '@/components/inbox/inbox-menus';
@@ -99,6 +100,7 @@ export function InboxToolbar({
   onMarkAllRead,
   onShortcuts,
   onFilters,
+  onPhotos,
   undoSend,
   setUndoSend,
   onSettings,
@@ -139,6 +141,8 @@ export function InboxToolbar({
   onShortcuts: () => void;
   /** Gmail's filters: view and delete (made from search options › Create filter). */
   onFilters?: () => void;
+  /** Offered until Google profile photos are turned on. */
+  onPhotos?: (() => void) | null;
   /** Gmail's Undo Send period (per browser). */
   undoSend?: UndoSendChoice;
   setUndoSend?: (c: UndoSendChoice) => void;
@@ -217,6 +221,9 @@ export function InboxToolbar({
         },
         ...(onFilters
           ? [{ id: 'filters', label: 'Filters', icon: Filter, onSelect: onFilters }]
+          : []),
+        ...(onPhotos
+          ? [{ id: 'photos', label: 'Turn on profile photos', icon: Users, onSelect: onPhotos }]
           : []),
         ...(onSettings?.signature
           ? [{ id: 'signature', label: 'Signature', icon: PenLine, onSelect: onSettings.signature }]

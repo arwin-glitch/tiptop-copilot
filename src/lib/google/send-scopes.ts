@@ -40,3 +40,16 @@ export const MEMBER_READ_SCOPES = [
   'https://www.googleapis.com/auth/gmail.readonly',
   'https://www.googleapis.com/auth/calendar.readonly',
 ] as const;
+
+/**
+ * "Turn on profile photos": read-only. The picture Gmail shows for a sender
+ * is their Google profile photo, which Google gives out through the People
+ * API for the person's contacts and "other contacts" (everyone they have
+ * emailed), plus their own photo. Kraken only reads photos with it, never
+ * writes a contact, and only asks when a person taps the button.
+ */
+export const PHOTO_SCOPES = [
+  'https://www.googleapis.com/auth/contacts.readonly',
+  'https://www.googleapis.com/auth/contacts.other.readonly',
+  'https://www.googleapis.com/auth/userinfo.profile',
+] as const;
