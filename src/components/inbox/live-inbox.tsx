@@ -57,6 +57,16 @@ import { InboxToolbar, type SelectWhich } from '@/components/inbox/inbox-toolbar
 import { ContextMenu, type MenuItem } from '@/components/inbox/inbox-menus';
 import { ThreadRow } from '@/components/inbox/thread-row';
 import { useStoredChoice } from '@/components/inbox/use-stored';
+import { InboxSections } from '@/components/inbox/inbox-sections';
+import {
+  INBOX_SECTIONS_KEY,
+  INBOX_TYPE_KEY,
+  hidesSectionRows,
+  parseInboxType,
+  parseSections,
+  sectionsFor,
+  type InboxType,
+} from '@/lib/email/inbox-type';
 import { ShortcutHelp } from '@/components/inbox/shortcut-help';
 import {
   ThreadView,
@@ -135,6 +145,7 @@ const CATEGORY_ICON: Record<Category, typeof InboxIcon> = {
   social: Users,
   updates: Info,
   forums: MessagesSquare,
+  all: InboxIcon,
 };
 
 const PAGE = 50;
@@ -355,6 +366,14 @@ export function LiveInbox({
   const [moveMenu, setMoveMenu] = React.useState<string | null>(null);
   // Density is remembered per browser.
   const [density, setDensity] = useStoredChoice<Density>(DENSITY_KEY, parseDensity, 'default');
+  const [inboxType, setInboxType] = useStoredChoice<InboxType>(
+    INBOX_TYPE_KEY,
+    parseInboxType,
+    'default',
+  );
+  const [sectionsJson] = useStoredChoice<string>(INBOX_SECTIONS_KEY, (v) => v ?? '', '');
+  // What the sections above the list already show, so the list can skip it.
+  const [sectionIds, setSectionIds] = React.useState<Set<string>>(() => new Set());
   // Gmail's reading pane setting: no split (its default), or right of the list.
   const [pane, setPane] = useStoredChoice<ReadingPane>(READING_PANE_KEY, parseReadingPane, 'none');
   // Gmail's Undo Send period, per browser; the compose box reads the same key.
@@ -511,7 +530,13 @@ export function LiveInbox({
     (next: { folder?: FolderId; category?: Category; q?: string }) => {
       const v: View = {
         folder: next.folder ?? folder,
-        category: next.category ?? (next.folder && next.folder !== folder ? 'primary' : category),
+        category:
+          next.category ??
+          (next.folder && next.folder !== folder
+            ? next.folder === 'inbox' && inboxType !== 'default'
+              ? 'all'
+              : 'primary'
+            : category),
         q: next.q ?? '',
         page: 0,
       };
@@ -523,8 +548,19 @@ export function LiveInbox({
       setNavOpen(false);
       void load(v);
     },
-    [folder, category, load],
+    [folder, category, load, inboxType],
   );
+
+  // The inbox type says whether the Inbox has category tabs (Default) or not.
+  // The switch is made from a timer, not inside the effect, so the first read
+  // after a stored type loads is a separate step from rendering.
+  React.useEffect(() => {
+    if (folder !== 'inbox' || searched) return;
+    const wanted = inboxType === 'default' ? 'primary' : 'all';
+    if ((category !== 'primary' && category !== 'all') || category === wanted) return;
+    const t = window.setTimeout(() => goTo({ folder: 'inbox', category: wanted }), 0);
+    return () => window.clearTimeout(t);
+  }, [inboxType, folder, searched, category, goTo]);
 
   const older = () => {
     if (!list.nextPageToken) return;
@@ -1588,7 +1624,73 @@ export function LiveInbox({
   const binView = !searched && (folder === 'spam' || folder === 'trash');
   const inScheduled = !searched && folder === 'scheduled';
   const categories = list.nav?.categories ?? ['primary'];
-  const showTabs = !searched && folder === 'inbox' && categories.length > 1;
+  const showTabs =
+    !searched && folder === 'inbox' && inboxType === 'default' && categories.length > 1;
+  const sections =
+    !searched && folder === 'inbox' && page === 0
+      ? sectionsFor(inboxType, parseSections(sectionsJson))
+      : [];
+  const shownRows =
+    sections.length && hidesSectionRows(inboxType)
+      ? rows.filter((r) => !sectionIds.has(r.id))
+      : rows;
+
+  const renderRow = (row: LiveThreadRow) => {
+    const thread = row.kind !== 'draft' && row.kind !== 'scheduled';
+    return (
+      <ThreadRow
+        key={`${row.kind ?? 'thread'}:${row.draftId ?? row.scheduledId ?? row.id}`}
+        row={row}
+        timeZone={timeZone}
+        active={row.id === selectedId}
+        checked={checked.has(row.id)}
+        density={density}
+        labelChoices={labelChoices}
+        snoozedUntil={snoozedView ? (row.snoozedUntil ?? null) : null}
+        actions={{
+          onOpen: () => openRow(row),
+          onCheck: () => toggleCheck(row.id),
+          onStar: () => void act([row.id], row.starred ? 'unstar' : 'star', { silent: true }),
+          onImportant: () =>
+            void act([row.id], row.important ? 'unimportant' : 'important', {
+              silent: true,
+            }),
+          onArchive:
+            canModify && thread && row.inInbox && !binView
+              ? () => void act([row.id], 'archive')
+              : null,
+          onDelete:
+            canModify && thread && !(folder === 'trash' && !searched)
+              ? () => void act([row.id], 'trash')
+              : null,
+          onReadToggle:
+            canModify && thread
+              ? () => void act([row.id], row.unread ? 'read' : 'unread', { silent: true })
+              : null,
+          onSnooze: canSnooze && thread && !snoozedView ? (at) => void snooze([row.id], at) : null,
+          onUnsnooze: snoozedView ? () => void unsnooze([row.id]) : null,
+          onLabel: canLabel && thread ? (change) => void label([row.id], change) : null,
+          onContextMenu: (e) => {
+            e.preventDefault();
+            setContext({ x: e.clientX, y: e.clientY, items: contextItems(row) });
+          },
+          // Gmail's drag onto a label (or Inbox, Trash) in the nav.
+          onDragStart:
+            canModify && thread
+              ? (e) => {
+                  const ids = checked.has(row.id) ? [...checked] : [row.id];
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData(THREAD_DRAG_TYPE, JSON.stringify(ids));
+                  e.dataTransfer.setData(
+                    'text/plain',
+                    ids.length === 1 ? row.subject : `${ids.length} conversations`,
+                  );
+                }
+              : null,
+        }}
+      />
+    );
+  };
 
   const nav = (
     <InboxNav
@@ -1775,6 +1877,8 @@ export function LiveInbox({
               onNewer={newer}
               density={density}
               setDensity={setDensity}
+              inboxType={inboxType}
+              setInboxType={setInboxType}
               pane={pane}
               setPane={setPane}
               onMarkAllRead={
@@ -1920,7 +2024,7 @@ export function LiveInbox({
                 Search results in all mail for <span className="font-mono">{searched}</span>
               </p>
             ) : null}
-            {rows.length === 0 && !loading ? (
+            {rows.length === 0 && !loading && sections.length === 0 ? (
               <p className="py-12 text-center text-sm text-[var(--fg-subtle)]">
                 {searched
                   ? 'No mail matches that search.'
@@ -1935,75 +2039,28 @@ export function LiveInbox({
                           : 'Nothing in this folder.'}
               </p>
             ) : (
-              <ul
+              <div
                 className={cn(
                   '@container lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain',
                   loading && 'opacity-60',
                 )}
               >
-                {rows.map((row) => {
-                  const thread = row.kind !== 'draft' && row.kind !== 'scheduled';
-                  return (
-                    <ThreadRow
-                      key={`${row.kind ?? 'thread'}:${row.draftId ?? row.scheduledId ?? row.id}`}
-                      row={row}
-                      timeZone={timeZone}
-                      active={row.id === selectedId}
-                      checked={checked.has(row.id)}
-                      density={density}
-                      labelChoices={labelChoices}
-                      snoozedUntil={snoozedView ? (row.snoozedUntil ?? null) : null}
-                      actions={{
-                        onOpen: () => openRow(row),
-                        onCheck: () => toggleCheck(row.id),
-                        onStar: () =>
-                          void act([row.id], row.starred ? 'unstar' : 'star', { silent: true }),
-                        onImportant: () =>
-                          void act([row.id], row.important ? 'unimportant' : 'important', {
-                            silent: true,
-                          }),
-                        onArchive:
-                          canModify && thread && row.inInbox && !binView
-                            ? () => void act([row.id], 'archive')
-                            : null,
-                        onDelete:
-                          canModify && thread && !(folder === 'trash' && !searched)
-                            ? () => void act([row.id], 'trash')
-                            : null,
-                        onReadToggle:
-                          canModify && thread
-                            ? () =>
-                                void act([row.id], row.unread ? 'read' : 'unread', { silent: true })
-                            : null,
-                        onSnooze:
-                          canSnooze && thread && !snoozedView
-                            ? (at) => void snooze([row.id], at)
-                            : null,
-                        onUnsnooze: snoozedView ? () => void unsnooze([row.id]) : null,
-                        onLabel:
-                          canLabel && thread ? (change) => void label([row.id], change) : null,
-                        onContextMenu: (e) => {
-                          e.preventDefault();
-                          setContext({ x: e.clientX, y: e.clientY, items: contextItems(row) });
-                        },
-                        // Gmail's drag onto a label (or Inbox, Trash) in the nav.
-                        onDragStart:
-                          canModify && thread
-                            ? (e) => {
-                                const ids = checked.has(row.id) ? [...checked] : [row.id];
-                                e.dataTransfer.effectAllowed = 'move';
-                                e.dataTransfer.setData(THREAD_DRAG_TYPE, JSON.stringify(ids));
-                                e.dataTransfer.setData(
-                                  'text/plain',
-                                  ids.length === 1 ? row.subject : `${ids.length} conversations`,
-                                );
-                              }
-                            : null,
-                      }}
-                    />
-                  );
-                })}
-              </ul>
+                {sections.length ? (
+                  <InboxSections
+                    sections={sections}
+                    tick={list}
+                    renderRow={renderRow}
+                    onSeeAll={(q) => goTo({ q })}
+                    onIds={setSectionIds}
+                  />
+                ) : null}
+                {sections.length && inboxType === 'multiple' ? (
+                  <h3 className="bg-[var(--bg-subtle)] px-4 py-1.5 text-xs font-semibold tracking-wide text-[var(--fg-muted)] uppercase">
+                    Inbox
+                  </h3>
+                ) : null}
+                <ul>{shownRows.map(renderRow)}</ul>
+              </div>
             )}
           </section>
 

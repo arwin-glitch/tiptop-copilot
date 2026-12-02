@@ -1,5 +1,6 @@
 'use client';
 
+import { INBOX_TYPES, INBOX_TYPE_NAMES, type InboxType } from '@/lib/email/inbox-type';
 import * as React from 'react';
 import {
   AlarmClock,
@@ -91,6 +92,8 @@ export function InboxToolbar({
   onNewer,
   density,
   setDensity,
+  inboxType,
+  setInboxType,
   pane,
   setPane,
   onMarkAllRead,
@@ -127,6 +130,9 @@ export function InboxToolbar({
   onNewer: () => void;
   density: Density;
   setDensity: (d: Density) => void;
+  /** Gmail's Inbox type (Settings > Inbox), as Kraken shows it. */
+  inboxType: InboxType;
+  setInboxType: (t: InboxType) => void;
   pane: ReadingPane;
   setPane: (p: ReadingPane) => void;
   onMarkAllRead: (() => void) | null;
@@ -181,6 +187,13 @@ export function InboxToolbar({
           checked: density === d,
           divider: i === 0 && Boolean(onMarkAllRead),
           onSelect: () => setDensity(d),
+        })),
+        ...INBOX_TYPES.map((t, i) => ({
+          id: `inbox-type-${t}`,
+          label: `Inbox type: ${INBOX_TYPE_NAMES[t]}`,
+          checked: inboxType === t,
+          divider: i === 0,
+          onSelect: () => setInboxType(t),
         })),
         {
           id: 'pane-none',

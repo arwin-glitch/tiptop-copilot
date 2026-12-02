@@ -28,13 +28,14 @@ export type FolderId = SystemFolder | `label:${string}`;
 
 /** Gmail's inbox category tabs. */
 export const CATEGORIES = ['primary', 'promotions', 'social', 'updates', 'forums'] as const;
-export type Category = (typeof CATEGORIES)[number];
+/** `all` is the whole inbox with no tabs: what Gmail shows for every inbox type but Default. */
+export type Category = (typeof CATEGORIES)[number] | 'all';
 
 /** Gmail's Primary: every inbox thread not sorted into another tab. */
 export const PRIMARY_QUERY =
   '-category:promotions -category:social -category:updates -category:forums';
 
-export const CATEGORY_LABEL: Record<Exclude<Category, 'primary'>, string> = {
+export const CATEGORY_LABEL: Record<Exclude<Category, 'primary' | 'all'>, string> = {
   promotions: 'CATEGORY_PROMOTIONS',
   social: 'CATEGORY_SOCIAL',
   updates: 'CATEGORY_UPDATES',
@@ -47,6 +48,7 @@ export const CATEGORY_NAMES: Record<Category, string> = {
   social: 'Social',
   updates: 'Updates',
   forums: 'Forums',
+  all: 'Inbox',
 };
 
 const USER_LABEL = /^Label_[0-9A-Za-z]{1,40}$/;
@@ -60,6 +62,7 @@ export function parseFolder(value: string | null | undefined): FolderId | null {
 }
 
 export function parseCategory(value: string | null | undefined): Category {
+  if (value === 'all') return 'all';
   return (CATEGORIES as readonly string[]).includes(value ?? '') ? (value as Category) : 'primary';
 }
 
@@ -93,6 +96,7 @@ export function folderQuery(
   if (label) return { labelIds: [label] };
   switch (folder) {
     case 'inbox':
+      if (category === 'all') return { labelIds: ['INBOX'] };
       return category === 'primary'
         ? { labelIds: ['INBOX'], q: PRIMARY_QUERY }
         : { labelIds: ['INBOX', CATEGORY_LABEL[category]] };

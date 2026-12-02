@@ -1477,6 +1477,7 @@ function inDemoFolder(
     case 'inbox': {
       if (!has('INBOX') || binned || snoozed) return false;
       const cats = CATEGORIES.filter((k) => k !== 'primary').filter((k) => has(CATEGORY_LABEL[k]));
+      if (view.category === 'all') return true;
       return view.category === 'primary' ? cats.length === 0 : cats.includes(view.category);
     }
     case 'starred':
