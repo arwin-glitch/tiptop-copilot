@@ -359,6 +359,44 @@ export interface DraftStub {
   at: string | null;
 }
 
+/**
+ * The Gmail draft a link names: a draft id, or the id of its message or
+ * thread (a draft's message id changes each time it is saved, so links made
+ * from a message or thread id keep working). Newest draft first on a thread.
+ * Read scope only; null when no draft matches.
+ */
+export async function resolveDraftId(
+  store: DataStore,
+  integration: Integration,
+  id: string,
+): Promise<string | null> {
+  const direct = await gmailGet<{ id: string }>(
+    store,
+    integration,
+    `/drafts/${encodeURIComponent(id)}?format=minimal`,
+  );
+  if (direct.ok) return direct.value.id;
+  let pageToken = '';
+  for (let page = 0; page < 4; page++) {
+    const list = await gmailGet<{
+      drafts?: { id: string; message: { id: string; threadId: string } }[];
+      nextPageToken?: string;
+    }>(
+      store,
+      integration,
+      `/drafts?maxResults=500${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`,
+    );
+    if (!list.ok) return null;
+    const hit =
+      list.value.drafts?.find((d) => d.message.id === id) ??
+      list.value.drafts?.find((d) => d.message.threadId === id);
+    if (hit) return hit.id;
+    if (!list.value.nextPageToken) return null;
+    pageToken = list.value.nextPageToken;
+  }
+  return null;
+}
+
 /** One page of Gmail's drafts, newest first, each with its headline. Read scope only. */
 export async function listDraftPage(
   store: DataStore,

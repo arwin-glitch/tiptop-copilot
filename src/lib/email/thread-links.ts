@@ -157,3 +157,76 @@ export function taskThreadHref(detail: string | null | undefined): string | null
   const id = emailIdFromInboxHref(found);
   return id ? copilotThreadHref(id) : null;
 }
+
+/** The Inbox's URL parameter for one Gmail draft to open in the compose window. */
+export const INBOX_DRAFT_PARAM = 'draft';
+
+/** Gmail's draft ids (`r123...`, `r-123...`) and the hex message or thread ids a link may carry instead. */
+const DRAFT_LINK_ID = /^(?:r-?\d{1,30}|[0-9a-f]{10,24})$/i;
+
+/** Whether a value is an id a draft link can carry. */
+export function isDraftLinkId(id: unknown): id is string {
+  return typeof id === 'string' && DRAFT_LINK_ID.test(id);
+}
+
+/** `?draft=` from the Inbox's address, when it is a usable id. */
+export function inboxDraftParam(
+  params: Readonly<Record<string, string | string[] | undefined>>,
+): string | null {
+  const raw = params[INBOX_DRAFT_PARAM];
+  const id = typeof raw === 'string' ? raw.trim() : '';
+  return isDraftLinkId(id) ? id : null;
+}
+
+/** The draft in Gmail: its compose window over the Drafts list. Needs the draft's message id. */
+export function gmailDraftHref(
+  messageId: string | null | undefined,
+  mailbox: string | null | undefined,
+): string | null {
+  if (!isGmailId(messageId)) return null;
+  const who = mailbox ? `?authuser=${encodeURIComponent(mailbox)}` : '';
+  return `https://mail.google.com/mail/${who}#drafts?compose=${messageId.toLowerCase()}`;
+}
+
+/**
+ * Both places to open one draft (the two-link rule): Kraken's Inbox at
+ * `/inbox?draft=<id>`, and Gmail. The id may be the draft's own, or its
+ * message's or thread's. Gmail opens a draft only by its message id; without
+ * one, its link goes through the Inbox thread link instead.
+ */
+export function draftLinks(
+  id: string | null | undefined,
+  options: { messageId?: string | null; mailbox?: string | null } = {},
+): { copilot: string; gmail: string } | null {
+  if (!isDraftLinkId(id)) return null;
+  const copilot = `/inbox?${INBOX_DRAFT_PARAM}=${encodeURIComponent(id)}`;
+  const gmail =
+    gmailDraftHref(options.messageId ?? (isGmailId(id) ? id : null), options.mailbox) ??
+    `${copilot}&${INBOX_OPEN_PARAM}=gmail`;
+  return { copilot, gmail };
+}
+
+const APP_HOST = /^(?:kraken|copilot)\.tiptop\.vc$|^tiptop-copilot\.onrender\.com$/i;
+
+/**
+ * The draft a link opens, when it is a Kraken draft link (`/inbox?draft=`,
+ * on the app's own address) or a Gmail draft (`#drafts?compose=<message id>`).
+ */
+export function parseDraftHref(href: string | null | undefined): string | null {
+  if (!href) return null;
+  let url: URL;
+  try {
+    url = new URL(href, 'https://kraken.tiptop.vc');
+  } catch {
+    return null;
+  }
+  if (APP_HOST.test(url.hostname) && url.pathname === '/inbox') {
+    const id = url.searchParams.get(INBOX_DRAFT_PARAM);
+    return isDraftLinkId(id) ? id : null;
+  }
+  if (url.hostname === 'mail.google.com') {
+    const id = /#drafts\?compose=([0-9a-f]{10,24})$/i.exec(url.hash)?.[1];
+    return id ?? null;
+  }
+  return null;
+}

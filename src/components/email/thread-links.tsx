@@ -1,7 +1,12 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { ExternalLink, Inbox } from 'lucide-react';
-import { parseGmailThreadUrl, threadLinks } from '@/lib/email/thread-links';
+import {
+  draftLinks,
+  parseDraftHref,
+  parseGmailThreadUrl,
+  threadLinks,
+} from '@/lib/email/thread-links';
 import { cn } from '@/lib/util/cn';
 
 /**
@@ -115,6 +120,13 @@ export function ThreadLinksForHref({
   /** What to render when the href is not one Gmail email (often the plain link). */
   fallback: ReactNode;
 }) {
+  // A draft link (Kraken's /inbox?draft= or Gmail's Drafts) gets the same two links.
+  const draft = parseDraftHref(href);
+  if (draft) {
+    const pair = draftLinks(draft, { messageId: /^[0-9a-f]{10,24}$/i.test(draft) ? draft : null });
+    if (pair)
+      return <DraftLinkPair links={pair} variant={rest.variant} className={rest.className} />;
+  }
   const ref = parseGmailThreadUrl(href);
   if (!ref) return <>{fallback}</>;
   const links = <ThreadLinks id={ref.id} mailbox={ref.mailbox} {...rest} />;
@@ -123,6 +135,45 @@ export function ThreadLinksForHref({
     <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
       <span className="min-w-0 break-words">{text}</span>
       {links}
+    </span>
+  );
+}
+
+/** A draft's two links: open it in Kraken's compose window, or in Gmail's Drafts. */
+function DraftLinkPair({
+  links,
+  variant = 'buttons',
+  className,
+}: {
+  links: { copilot: string; gmail: string };
+  variant?: ThreadLinksProps['variant'];
+  className?: string;
+}) {
+  const item =
+    variant === 'text'
+      ? 'relative inline-flex items-center gap-1 py-1 text-xs text-[var(--accent)] underline decoration-[color:var(--link-underline)] underline-offset-2 hover:decoration-current'
+      : 'inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--bg-raised)] px-2.5 text-xs font-medium text-[var(--fg)] transition-colors hover:border-[var(--border-control)] hover:bg-[var(--bg-hover)] sm:h-7 sm:px-2';
+  return (
+    <span className={cn('inline-flex shrink-0 flex-wrap items-center gap-2', className)}>
+      <Link
+        href={links.copilot}
+        prefetch={false}
+        aria-label="Open draft in Kraken"
+        className={item}
+      >
+        <Inbox className="size-3.5 shrink-0" aria-hidden="true" />
+        Kraken
+      </Link>
+      <a
+        href={links.gmail}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Open draft in Gmail"
+        className={item}
+      >
+        <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
+        Gmail
+      </a>
     </span>
   );
 }

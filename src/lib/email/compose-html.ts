@@ -1,3 +1,4 @@
+import { unwrapUrl } from '@/lib/email/draft-signature';
 /**
  * The compose window's formatted body, made safe to send. The window is a
  * contenteditable box with Gmail's basic toolbar (bold, italic, underline,
@@ -51,6 +52,9 @@ function safeHref(attrs: string): string | null {
     .replace(/[\u0000-\u001f\u007f\s]+/g, '')
     .trim();
   if (!/^(https?:\/\/|mailto:)/i.test(raw)) return null;
+  // Gmail's google.com/url?q= wrapper comes off, so a saved draft keeps the real address.
+  const unwrapped = unwrapUrl(raw);
+  if (unwrapped) return unwrapped;
   return raw.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 }
 

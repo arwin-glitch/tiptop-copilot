@@ -10,6 +10,26 @@ throughout.
 
 ## [Unreleased]
 
+- **Drafts open from a link.** `/inbox?draft=<id>` opens a Gmail draft in a
+  compose window over the Inbox. The id may be the draft's own, or its
+  message's or thread's, so links keep working after the draft's message id
+  changes on save. Opened drafts offer "Open in Gmail", and Send asks once
+  more ("Confirm send") before it goes. Draft links in Ask answers show the
+  usual two links, Kraken and Gmail (`draftLinks`, `parseDraftHref`).
+- **Drafts keep their signature and clean links.** Saving over a draft keeps
+  the signature it already had (Gmail's `gmail_signature` block, logo
+  included) instead of flattening it in the editor, and `google.com/url?q=`
+  wrappers come off every link (`src/lib/email/draft-signature.ts`).
+- **Voice drafts open at once.** When Voice Arwin's answer carries a draft
+  link, the draft opens over the Inbox straight away (no refresh, no lost
+  place) with a "Draft created - not sent" toast and an "Open draft" action;
+  elsewhere the action goes to `/inbox?draft=`.
+- `draft-reply@2.3.0`: Nick's Dec 2 house style (thanks and updates in one to
+  three sentences, his intro format, personal opener, one line on why it
+  fits, "Cheers, Nick", no AI-sounding polish). `draft-reply@2.2.0`: every
+  reply draft is checked against the synced calendar before it names a time,
+  and adds no logistics the sources do not state.
+
 - **Voice Arwin in a cloned voice.** With `ELEVENLABS_API_KEY` and
   `ELEVENLABS_VOICE_ID` set, spoken answers come from ElevenLabs
   (`/api/voice/speak`, signed in only, key server-side); otherwise, or on any

@@ -1,7 +1,9 @@
 'use client';
 
+import { draftIdInText, requestOpenDraft } from '@/components/inbox/draft-events';
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 import {
   Ear,
   EarOff,
@@ -239,6 +241,20 @@ export function VoiceArwin({
         if (!last || last.role !== 'assistant' || last.status === 'pending') continue;
         setTurn({ ...base, reply: last.content, threadId, waiting: false });
         setShow(true);
+        // A draft Arwin just made opens straight away where Nick is (the
+        // Inbox opens it over the page), never needing a refresh.
+        const draftId = draftIdInText(last.content);
+        if (draftId) {
+          const open = () => {
+            if (!requestOpenDraft(draftId)) {
+              router.push(`/inbox?draft=${encodeURIComponent(draftId)}`);
+            }
+          };
+          requestOpenDraft(draftId);
+          toast.success('Draft created - not sent', {
+            action: { label: 'Open draft', onClick: open },
+          });
+        }
         // Heard here, so the chat bubble need not announce it again.
         watchAskReply({ threadId, watching: false, answerId: last.id });
         await say(spokenText(last.content));
@@ -257,7 +273,7 @@ export function VoiceArwin({
         setTalking(false);
       }
     },
-    [say, setTalking],
+    [say, setTalking, router],
   );
 
   const ask = React.useCallback(

@@ -1,7 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import { getStore } from '@/lib/runtime';
-import { readDraftFull } from '@/lib/google/gmail-inbox';
+import { readDraftFull, resolveDraftId } from '@/lib/google/gmail-inbox';
+import { splitSignature, unwrapGoogleRedirects } from '@/lib/email/draft-signature';
+import { gmailDraftHref } from '@/lib/email/thread-links';
 import { canSend, saveDraft, trashDraft } from '@/lib/google/gmail-send';
 import { MAX_COMPOSE_HTML, sanitizeComposeHtml, textToComposeHtml } from '@/lib/email/compose-html';
 import { rateLimit } from '@/lib/security/limits';
@@ -87,14 +89,24 @@ export async function POST(request: NextRequest) {
     if (!res.ok) return fail(res.error);
     return NextResponse.json({ ok: true });
   }
+  // Saving over a draft keeps the signature it already had (Gmail's, with its logo).
+  let signatureHtml: string | null = null;
+  if (body.draftId) {
+    const before = await readDraftFull(store, s.integration, body.draftId);
+    if (before.ok && before.value.html) {
+      const sig = splitSignature(before.value.html).signature;
+      signatureHtml = sig ? unwrapGoogleRedirects(sig) : null;
+    }
+  }
   const saved = await saveDraft(store, s.integration, {
+    signatureHtml,
     draftId: body.draftId ?? null,
     to: body.to,
     cc: body.cc,
     bcc: body.bcc,
     subject: body.subject,
     body: '',
-    html: body.html,
+    html: unwrapGoogleRedirects(body.html),
     threadId: body.threadId ?? null,
   });
   if (!saved.ok) return fail(saved.error);
@@ -134,9 +146,18 @@ export async function GET(request: NextRequest) {
     });
   }
   if (!s.integration) return fail({ code: 'not_found', message: 'No mailbox is connected.' });
-  const draft = await readDraftFull(getStore(), s.integration, id.data);
+  // A link may name the draft, or its message or thread (Voice Arwin's, Ask's and Slack's links).
+  const draftId = await resolveDraftId(getStore(), s.integration, id.data);
+  if (!draftId)
+    return fail({
+      code: 'not_found',
+      message: 'That draft is gone. It may have been sent or discarded.',
+    });
+  const draft = await readDraftFull(getStore(), s.integration, draftId);
   if (!draft.ok) return fail(draft.error);
   const d = draft.value;
+  // The signature stays out of the editor and goes back on, untouched, when it saves.
+  const parts = d.html ? splitSignature(unwrapGoogleRedirects(d.html)) : null;
   return NextResponse.json(
     {
       ok: true,
@@ -148,7 +169,10 @@ export async function GET(request: NextRequest) {
         cc: d.cc,
         bcc: d.bcc,
         subject: d.subject,
-        html: d.html ? sanitizeComposeHtml(d.html) : textToComposeHtml(d.text),
+        html: parts ? sanitizeComposeHtml(parts.body) : textToComposeHtml(d.text),
+        hasSignature: Boolean(parts?.signature),
+        messageId: d.messageId,
+        gmailHref: gmailDraftHref(d.messageId, s.integration.account_email ?? null),
       },
     },
     { headers: { 'Cache-Control': 'no-store' } },

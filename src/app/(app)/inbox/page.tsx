@@ -3,7 +3,15 @@ import { redirect } from 'next/navigation';
 import { Suspense } from 'react';
 import { timed } from '@/lib/util/timing';
 import { requireAuth } from '@/lib/auth/session';
-import { inboxThreadParam, wantsGmail } from '@/lib/email/thread-links';
+import {
+  gmailDraftHref,
+  inboxDraftParam,
+  inboxThreadParam,
+  wantsGmail,
+} from '@/lib/email/thread-links';
+import { readDraftFull, resolveDraftId } from '@/lib/google/gmail-inbox';
+import { getPrimaryIntegration } from '@/lib/services/inbox';
+import { isDemoMode } from '@/lib/config/env';
 import { getStore } from '@/lib/runtime';
 import { gmailHrefForLink, listLiveThreads, openFromLink } from '@/lib/services/inbox-live';
 import { INBOX_SHELL } from '@/lib/email/inbox-folders';
@@ -23,6 +31,21 @@ export default async function InboxPage({ searchParams }: { searchParams: Search
   // the Inbox opens and says so instead.
   const params = await searchParams;
   const wanted = inboxThreadParam(params);
+  const draft = inboxDraftParam(params);
+  // A draft's "Gmail" link without its message id comes by way of here too.
+  if (draft && wantsGmail(params) && !isDemoMode()) {
+    const auth = await requireAuth();
+    const integration = await getPrimaryIntegration(getStore(), auth.organizationId).catch(
+      () => null,
+    );
+    const id = integration ? await resolveDraftId(getStore(), integration, draft) : null;
+    const full = integration && id ? await readDraftFull(getStore(), integration, id) : null;
+    const href =
+      full?.ok && integration
+        ? gmailDraftHref(full.value.messageId, integration.account_email)
+        : null;
+    if (href) redirect(href);
+  }
   if (wanted && wantsGmail(params)) {
     const auth = await requireAuth();
     const href = await gmailHrefForLink(getStore(), auth.organizationId, wanted);
@@ -32,7 +55,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Search
     <PageShell className={INBOX_SHELL}>
       <PageHeader title={PAGE_HEADERS.inbox.title} subtitle={PAGE_HEADERS.inbox.subtitle} />
       <Suspense fallback={<LoadingBodyShape body="inbox" />}>
-        <InboxContent wanted={wanted} query={searchQuery(params.q)} />
+        <InboxContent wanted={wanted} draft={draft} query={searchQuery(params.q)} />
       </Suspense>
     </PageShell>
   );
@@ -50,8 +73,19 @@ function searchQuery(value: string | string[] | undefined): string {
  * older links) opens that conversation in the reading pane, wherever it is
  * filed, alongside the Primary list. Opening it changes nothing in Gmail; a
  * bad or unknown id says it couldn't open the email.
+ *
+ * `?draft=<id>` (a Gmail draft id, or its message or thread id) opens that
+ * draft in a compose window over the Inbox, ready to edit or send.
  */
-async function InboxContent({ wanted, query }: { wanted: string | null; query: string }) {
+async function InboxContent({
+  wanted,
+  draft,
+  query,
+}: {
+  wanted: string | null;
+  draft: string | null;
+  query: string;
+}) {
   const auth = await requireAuth();
   const store = getStore();
   const [initial, opened] = await Promise.all([
@@ -62,7 +96,8 @@ async function InboxContent({ wanted, query }: { wanted: string | null; query: s
   ]);
   return (
     <LiveInbox
-      key={`${wanted ?? 'inbox'}|${query}`}
+      key={`${wanted ?? 'inbox'}|${draft ?? ''}|${query}`}
+      openDraftId={draft}
       initial={initial}
       timeZone={auth.profile.timezone}
       opened={opened}

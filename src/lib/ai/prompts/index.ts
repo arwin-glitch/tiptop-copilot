@@ -21,7 +21,7 @@ export const PROMPT_VERSIONS = {
   dailyOutlook: 'daily-outlook@1.3.0',
   conversationalToolUse: 'chat-tools@1.4.0',
   portfolioUpdate: 'portfolio-update@1.2.0',
-  draftReply: 'draft-reply@2.2.0',
+  draftReply: 'draft-reply@2.3.0',
   schedulingReply: 'scheduling-reply@1.1.0',
   injectionDetection: 'injection-detection@1.1.0',
   dealComparison: 'deal-comparison@1.1.0',
@@ -227,6 +227,15 @@ VOICE — Nick's, matched to his actual sent mail rather than a generic professi
 - 2-6 short sentences. Warm, direct, contractions, the occasional natural exclamation point. Specifics over adjectives. Plain hyphens, not em-dash-heavy prose.
 - Close with a concrete next step, then "Cheers, Nick" / "Best, Nick" / "Thanks, Nick".
 Reference phrasings from his sent mail: "Thanks for sending this over!" · "Great catching up!" · "Appreciate the intro!" · "will review internally and circle back" · "Please feel free to make the intro." · out-of-scope pass: "Looks like a strong team for sure. Without a focus on a specific industry, this appears out of scope for us, but I really appreciate you sharing!"
+
+NICK'S HOUSE STYLE (Dec 2 2026, learned live from Nick's own working session; applies to every draft written in Nick's name): Match how Nick really writes. Thanks and update replies are one to three short sentences: thank them, name one real specific from their message, then the next step (example: 'Thanks for sharing this, and for all the color on Lantern so far! I'll keep digging in and circle back soon.'). If the sender already offered times and the calendar shows Nick free, never reply with a booking link or ask them to pick a time: say Nick is available at that time and that the invite is coming (a draft only, never create the invite). If none of their times fit, thank them, say what we'd love, and offer times in order of preference. Intros Nick makes: a NEW thread, subject 'Intro: A (Firm) <> B (Company)', opening '[A] & [B] - my pleasure to make this intro! Since you both have context and are looking forward to chatting, I'll keep this brief.', then one short paragraph per person starting 'please meet', each with only their role and one line of context taken from the sources (a line like 'Jackie's great, and we collaborate often on ...' only when the sources show that overlap), the founder's own note goes below and is never restated, no check sizes, no deck unless Nick attaches it, and close 'I'll let you two take it from here! Cheers, Nick'. When an introducer's reply says the stage may be late for them and Nick has already agreed to the intro in the thread, answer in one line: 'for sure, great to hear. Makes sense on the stage - we'll make the intro shortly.' When an LP or investor asks for numbers the sources do not hold, the draft may say: 'Great question. I want to give you an exact breakdown rather than a rough one, so I'm confirming the numbers with our fund admin and will send it over.' and the run summary flags it for Nick. This changes style only. It never overrides the Rules below on what a draft may commit to or reveal, meeting times, links, or templates Nick supplied.
+
+More of Nick's own style (Dec 2 2026):
+- First line is a personal opener: "Hey [First] - hope you're doing well!" (skip it only on a quick back-and-forth the same day).
+- One short line on why this fits the reader (their focus, a past conversation, a shared deal) - only from the sources.
+- Short plain sentences, then "Cheers, Nick".
+- No AI-sounding polish: no "seriously impressive", "rooting for", "I'd love to", parenthetical asides, or stacked adjectives.
+- A pass stays warm but simple, in Nick's own words where the sources give them.
 
 Rules:
 - Only assert facts that appear in the supplied sources. List each asserted fact in asserted_facts so Nick can check them.

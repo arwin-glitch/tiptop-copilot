@@ -70,6 +70,8 @@ export interface ComposeSeed {
   attachMessage?: { threadId: string; messageId: string; name: string } | null;
   /** The Gmail draft this window saves to (opened from Drafts, or saved already). */
   draftId?: string | null;
+  /** The same draft in Gmail (an opened draft's "Open in Gmail"). */
+  gmailHref?: string | null;
   /** A scheduled send opened from Scheduled, and its time. */
   scheduledId?: string | null;
   sendAt?: string | null;
@@ -1179,7 +1181,24 @@ export function ComposeForm({
   };
 
   const busy = pending || sending;
-  const sendLabel = scheduled ? 'Send now' : 'Send';
+  // A draft opened from Drafts or a link was written by someone else (or a
+  // bot): Send asks once more before it goes.
+  const confirmFirst = seed.mode === 'draft';
+  const [confirming, setConfirming] = React.useState(false);
+  React.useEffect(() => {
+    if (!confirming) return;
+    const t = window.setTimeout(() => setConfirming(false), 6000);
+    return () => window.clearTimeout(t);
+  }, [confirming]);
+  const trySend = () => {
+    if (confirmFirst && !confirming) {
+      setConfirming(true);
+      return;
+    }
+    setConfirming(false);
+    startSend();
+  };
+  const sendLabel = scheduled ? 'Send now' : confirming ? 'Confirm send' : 'Send';
 
   return (
     <div
@@ -1188,7 +1207,7 @@ export function ComposeForm({
       onKeyDown={(e) => {
         if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
           e.preventDefault();
-          if (env.canSend && !busy) startSend();
+          if (env.canSend && !busy) trySend();
         } else if (e.key === 'Escape' && !inline) {
           // A menu inside handles its own Escape first.
           if (e.defaultPrevented) return;
@@ -1372,9 +1391,10 @@ export function ComposeForm({
             <Button
               size="sm"
               variant="primary"
-              onClick={startSend}
+              onClick={trySend}
               disabled={sending}
               className="rounded-r-none"
+              aria-live="polite"
             >
               {sending ? (
                 <Loader2 className="size-4 animate-spin" aria-hidden />
@@ -1399,6 +1419,16 @@ export function ComposeForm({
                 <ChevronDown className="size-4" aria-hidden />
               </Button>
             </ScheduleMenu>
+            {seed.gmailHref ? (
+              <a
+                href={seed.gmailHref}
+                target="_blank"
+                rel="noreferrer"
+                className="ml-2 inline-flex items-center rounded-md px-2 text-sm text-[var(--accent)] hover:underline"
+              >
+                Open in Gmail
+              </a>
+            ) : null}
           </span>
         )}
         {!scheduled ? (

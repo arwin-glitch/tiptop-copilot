@@ -58,6 +58,7 @@ import { ContextMenu, type MenuItem } from '@/components/inbox/inbox-menus';
 import { ThreadRow } from '@/components/inbox/thread-row';
 import { useStoredChoice } from '@/components/inbox/use-stored';
 import { InboxSections } from '@/components/inbox/inbox-sections';
+import { OPEN_DRAFT_EVENT } from '@/components/inbox/draft-events';
 import {
   INBOX_SECTIONS_KEY,
   INBOX_TYPE_KEY,
@@ -315,6 +316,7 @@ export function LiveInbox({
   timeZone,
   opened = null,
   initialQuery = '',
+  openDraftId = null,
 }: {
   initial: LiveThreadList;
   timeZone: string;
@@ -326,6 +328,8 @@ export function LiveInbox({
    * Opening it this way never marks it read.
    */
   opened?: OpenedThread | null;
+  /** A draft a link asked for (`/inbox?draft=<id>`): opened in a compose window. */
+  openDraftId?: string | null;
 }) {
   const [folder, setFolder] = React.useState<FolderId>(initial.folder ?? 'inbox');
   const [category, setCategory] = React.useState<Category>(initial.category ?? 'primary');
@@ -944,7 +948,11 @@ export function LiveInbox({
 
   /** A Gmail draft, whole, into a compose window. */
   async function openDraft(draftId: string) {
-    const res = await fetch(`/api/inbox/drafts?id=${encodeURIComponent(draftId)}`);
+    // Gmail can take a moment: say so, rather than look like nothing happened.
+    const waiting = toast.loading('Opening draft…');
+    const res = await fetch(`/api/inbox/drafts?id=${encodeURIComponent(draftId)}`).finally(() =>
+      toast.dismiss(waiting),
+    );
     if (!res.ok) {
       toast.error(await errorMessage(res, 'Could not open that draft.'));
       return;
@@ -958,10 +966,12 @@ export function LiveInbox({
         bcc: string;
         subject: string;
         html: string;
+        gmailHref?: string | null;
       };
     };
     addWindow({
       key: `draft-${draft.draftId}`,
+      gmailHref: draft.gmailHref ?? null,
       mode: 'draft',
       to: draft.to,
       cc: draft.cc,
@@ -972,6 +982,27 @@ export function LiveInbox({
       draftId: draft.draftId,
     });
   }
+
+  // A draft a link named (/inbox?draft=), and drafts Voice Arwin or Ask just made.
+  const openDraftRef = React.useRef(openDraft);
+  React.useEffect(() => {
+    openDraftRef.current = openDraft;
+  });
+  React.useEffect(() => {
+    if (!openDraftId) return;
+    const t = window.setTimeout(() => void openDraftRef.current(openDraftId), 0);
+    return () => window.clearTimeout(t);
+  }, [openDraftId]);
+  React.useEffect(() => {
+    const take = (e: Event) => {
+      const id = (e as CustomEvent<{ id?: string }>).detail?.id;
+      if (!id) return;
+      e.preventDefault();
+      void openDraftRef.current(id);
+    };
+    window.addEventListener(OPEN_DRAFT_EVENT, take);
+    return () => window.removeEventListener(OPEN_DRAFT_EVENT, take);
+  }, []);
 
   /** A scheduled email into a compose window: edit it, reschedule, send now or cancel. */
   async function openScheduled(id: string) {
@@ -1895,7 +1926,11 @@ export function LiveInbox({
               onFilters={() => setFiltersOpen(true)}
               onPhotos={
                 list.photosReady === false
-                  ? () => window.location.assign('/api/integrations/google/start?photos=1')
+                  ? () =>
+                      window.location.assign(
+                        new URL('/api/integrations/google/start?photos=1', window.location.origin)
+                          .href,
+                      )
                   : null
               }
               onSettings={{

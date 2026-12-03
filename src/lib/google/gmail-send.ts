@@ -808,10 +808,17 @@ export async function sendComposed(
 export async function saveDraft(
   store: DataStore,
   integration: Integration,
-  input: ComposedEmail & { draftId?: string | null },
+  input: ComposedEmail & { draftId?: string | null; signatureHtml?: string | null },
 ): Promise<Result<{ draftId: string; messageId: string; threadId: string }>> {
   if (!canSend(integration)) return err('forbidden', 'Saving drafts needs sending turned on.');
-  const mime = await composedMime(store, integration, { ...input, attachments: [] }, null, false);
+  // A draft that already carried a signature (Gmail's, with its logo) keeps it, untouched.
+  const mime = await composedMime(
+    store,
+    integration,
+    { ...input, attachments: [] },
+    input.signatureHtml ?? null,
+    false,
+  );
   if (!mime.ok) return mime;
   const message = {
     raw: b64urlEncode(mime.value.raw),
