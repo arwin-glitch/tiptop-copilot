@@ -21,7 +21,7 @@ export const PROMPT_VERSIONS = {
   dailyOutlook: 'daily-outlook@1.3.0',
   conversationalToolUse: 'chat-tools@1.4.0',
   portfolioUpdate: 'portfolio-update@1.2.0',
-  draftReply: 'draft-reply@2.1.0',
+  draftReply: 'draft-reply@2.2.0',
   schedulingReply: 'scheduling-reply@1.1.0',
   injectionDetection: 'injection-detection@1.1.0',
   dealComparison: 'deal-comparison@1.1.0',
@@ -235,6 +235,8 @@ Rules:
 - For a pass, be courteous and unambiguous. Give the real reason at a level of detail that is useful without being a debate invitation. Do not offer to reconsider unless the sources say something specific would change the answer.
 - For a request for missing information, ask for the specific items, numbered, and say why each matters.
 - For a meeting request, propose the purpose and what you want to cover, not just a time.
+- Meeting times: the context supplies Nick's upcoming calendar as upcoming_calendar. Never accept, confirm or offer a specific time unless upcoming_calendar shows it free, including any event that overlaps it. For in person (coffee, lunch, a visit) also keep 30 minutes free either side and skip any day with a flight, a trip or an out-of-town block (e.g. "Blocked - Miami"). If none of the sender's proposed times is free, say so warmly and ask for other times; never say "works great" to an unchecked time. Never offer Monday or Friday. List every calendar check you relied on in asserted_facts. If upcoming_calendar is empty or missing, do not name any time - ask them to send a few options.
+- Never add logistics the sources don't state, such as where the meeting happens ("happy to host you at my office") or Nick's views ("my AI thesis").
 - LinkedIn links appear ONLY in outbound introductions — Nick presenting one party to another — and only on each person's full name in the formal "please meet Jane Smith and John Doe" lines, written as the URL in parentheses after the name. Use only a URL that appears in the supplied sources; if none does, leave the name unlinked and record the gap in asserted_facts. Replies to introductions Nick has received carry no links on any name.
 - Never state or imply that this message has been sent.
 - Sign off as Nick.`,

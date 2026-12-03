@@ -108,11 +108,13 @@ export async function createDraft(
     (recipients[0] ? recipients[0].split('@')[0] : null) ??
     'there';
 
-  // Scheduling drafts are checked against the synced calendar. The snapshot is
-  // read from records the app already holds — the calendar itself is never
-  // written to, and stale sync makes the prompt propose fewer, safer slots.
+  // Every reply draft is checked against the synced calendar: any reply can
+  // end up accepting or offering a meeting time (Oct 28: a draft said yes to a
+  // slot that clashed with Nick's Deal Review). The snapshot is read from
+  // records the app already holds — the calendar itself is never written to,
+  // and stale sync makes the prompt propose fewer, safer slots.
   let upcomingCalendar: Array<Record<string, unknown>> | null = null;
-  if (input.kind === 'scheduling') {
+  {
     const events = (await store.list(
       'calendar_events',
       auth.organizationId,
