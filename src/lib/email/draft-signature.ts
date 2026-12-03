@@ -35,10 +35,12 @@ export function splitSignature(html: string): { body: string; signature: string 
     .slice(0, start)
     // Gmail's "-- " line and the spacing it puts above the signature.
     .replace(
-      /(?:\s*<br[^>]*>)*\s*(?:<span[^>]*gmail_signature_prefix[^>]*>[^<]*<\/span>\s*<br[^>]*>)?\s*(?:<br[^>]*clear[^>]*>)?\s*$/i,
+      /(?:\s*<br[^>]*>)*\s*(?:<span[^>]*gmail_signature_prefix[^>]*>[^<]*<\/span>\s*<br[^>]*>|--(?:\s|&nbsp;)*<br[^>]*>)?\s*(?:<br[^>]*clear[^>]*>)?\s*$/i,
       '',
     );
-  return { body: before + html.slice(end), signature: html.slice(innerStart, innerEnd) };
+  // A "--" left at the end of a block (a draft saved before this was done).
+  const tidy = before.replace(/--(?:\s|&nbsp;)*((?:<\/div>\s*)*)(?:<br[^>]*>\s*)*$/i, '$1');
+  return { body: tidy + html.slice(end), signature: html.slice(innerStart, innerEnd) };
 }
 
 /**

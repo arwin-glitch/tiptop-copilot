@@ -808,7 +808,12 @@ export async function sendComposed(
 export async function saveDraft(
   store: DataStore,
   integration: Integration,
-  input: ComposedEmail & { draftId?: string | null; signatureHtml?: string | null },
+  input: ComposedEmail & {
+    draftId?: string | null;
+    signatureHtml?: string | null;
+    /** The thread the draft already sits on: saving keeps it there. */
+    keepThreadId?: string | null;
+  },
 ): Promise<Result<{ draftId: string; messageId: string; threadId: string }>> {
   if (!canSend(integration)) return err('forbidden', 'Saving drafts needs sending turned on.');
   // A draft that already carried a signature (Gmail's, with its logo) keeps it, untouched.
@@ -820,9 +825,10 @@ export async function saveDraft(
     false,
   );
   if (!mime.ok) return mime;
+  const onThread = mime.value.threadId ?? input.keepThreadId ?? null;
   const message = {
     raw: b64urlEncode(mime.value.raw),
-    ...(mime.value.threadId ? { threadId: mime.value.threadId } : {}),
+    ...(onThread ? { threadId: onThread } : {}),
   };
   type Saved = { id: string; message: { id: string; threadId: string } };
   let saved: Result<Saved> | null = null;

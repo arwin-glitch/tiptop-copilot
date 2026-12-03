@@ -91,15 +91,19 @@ export async function POST(request: NextRequest) {
   }
   // Saving over a draft keeps the signature it already had (Gmail's, with its logo).
   let signatureHtml: string | null = null;
+  let keepThreadId: string | null = null;
   if (body.draftId) {
     const before = await readDraftFull(store, s.integration, body.draftId);
-    if (before.ok && before.value.html) {
-      const sig = splitSignature(before.value.html).signature;
+    if (before.ok) {
+      // Same draft, same thread: a save never moves it.
+      keepThreadId = before.value.threadId;
+      const sig = before.value.html ? splitSignature(before.value.html).signature : null;
       signatureHtml = sig ? unwrapGoogleRedirects(sig) : null;
     }
   }
   const saved = await saveDraft(store, s.integration, {
     signatureHtml,
+    keepThreadId,
     draftId: body.draftId ?? null,
     to: body.to,
     cc: body.cc,

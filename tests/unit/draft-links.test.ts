@@ -59,7 +59,18 @@ describe('saving a draft', () => {
     const { body, signature } = splitSignature(draft);
     expect(body).toContain('Cheers, Nick');
     expect(body).not.toContain('gmail_signature');
+    expect(body).not.toContain('-- ');
     expect(signature).toContain('<img src="https://ci3.googleusercontent.com/logo.png"');
+    // Gmail's plain "-- " line above the signature goes too.
+    const plain = splitSignature(
+      '<div>Hi</div><div><br><div><br></div>-- <br><div class="gmail_signature"><div>N</div></div></div>',
+    );
+    expect(plain.body).not.toContain('--');
+    expect(plain.signature).toBe('<div>N</div>');
+    const resaved = splitSignature(
+      '<div>Hi</div><div><br><div><br></div>--</div><br><div class="gmail_signature"><div>N</div></div>',
+    );
+    expect(resaved.body).not.toContain('--');
     expect(splitSignature('<div>No signature here</div>')).toEqual({
       body: '<div>No signature here</div>',
       signature: null,
